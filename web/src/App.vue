@@ -12,6 +12,11 @@ import { InfoBar, RefreshButton } from "@hanafubuki/extension-sdk/ui";
 
 import { useVersionPage } from "./composables/useVersionPage";
 
+const props = defineProps<{
+  /** What this frame lists besides the status; the refresh reads only that. */
+  read?: "versions" | "distTags" | "none";
+}>();
+
 const page = useVersionPage();
 
 /** The bar's text and severity, kept while it collapses so it leaves with what it showed. */
@@ -33,11 +38,11 @@ onMounted(() => {
   // page reads the instance again so the button it leaves behind is right.
   client.on("home-copied", (payload) => {
     const done = payload as { error?: string | null } | null;
-    void page.load().then(() => {
+    void page.load(props.read ?? "none").then(() => {
       if (done?.error) page.report(done.error, true);
     });
   });
-  void page.load();
+  void page.load(props.read ?? "none");
 });
 </script>
 
@@ -49,7 +54,7 @@ onMounted(() => {
         :label="page.t('refresh')"
         :busy="page.refreshing.value"
         :disabled="page.loading.value || page.busy.value"
-        @click="page.refresh()"
+        @click="page.refresh(props.read ?? 'none')"
       />
     </header>
 
@@ -65,14 +70,23 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* One column of sections, 12 apart (the application's section spacing), with
-   the section's one refresh at the trailing end of the header. */
+/*
+ * The frame's whole height, and never more: the host gives a management
+ * section the panel's height and follows what the page reports, so a page
+ * that kept its own height would make the panel scroll instead of the one
+ * list it shows. The page is therefore a column that fills the viewport, and
+ * everything below the header and the bar gives way to the section, whose own
+ * scroll region is the only thing that scrolls.
+ */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  min-height: 0;
+  height: 100vh;
+  max-height: 100vh;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .page__head {

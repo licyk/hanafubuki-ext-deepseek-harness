@@ -40,6 +40,8 @@ PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 # are the components' and say it themselves.
 HOST_STRINGS = frozenset({"loading"})
 DEFAULT_REGISTRY = "https://registry.npmjs.org"
+# The extension's pages; each is a `management.sections` frame in the manifest.
+PAGE_FRAMES = ("versions", "dist-tags", "node", "configuration")
 INDEX_MAX_AGE = 3600.0
 REGISTRY_MAX_AGE = 600.0
 COPY_HOME = "copy-user-home"
@@ -175,13 +177,16 @@ class Backend(Handler):
         return self._checked(host, instance, values)
 
     def frame_call(self, host: Host, frame: str, method: str, params: Any, context: dict[str, Any]) -> Any:
-        """``ui.frame.call`` from the ``versions`` frame: ``status``, ``versions``, ``checkUpdate`` and ``copyHome``.
+        """``ui.frame.call`` from a page: the facts they all read, and their own methods.
 
-        ``versions`` is the registry's catalogue; ``checkUpdate`` is the same
-        question the application's update check asks (`provider.checkUpdate`),
-        answered for the page with the components it reports.
+        ``status`` is the instance as every section states it. ``versions`` is
+        the registry's catalogue and ``distTags`` the tags it publishes — one
+        section each, so a page reads only what it shows. ``checkUpdate`` is
+        the same question the application's update check asks
+        (`provider.checkUpdate`), answered for the page with the components it
+        reports. ``copyHome`` starts the copy the configuration section offers.
         """
-        if frame not in ("versions", "node", "configuration"):
+        if frame not in PAGE_FRAMES:
             raise RpcError(INVALID_PARAMS, f"no frame `{frame}`")
         options = params if isinstance(params, dict) else {}
         instance_id = str(context.get("instanceId") or "")
@@ -189,6 +194,8 @@ class Backend(Handler):
             return self._status(host, instance_id)
         if method == "versions":
             return self._versions(host, bool(options.get("refresh")))
+        if method == "distTags":
+            return self._dist_tags(host, bool(options.get("refresh")))
         if method == "checkUpdate":
             return self._frame_update(host, instance_id, bool(options.get("refresh")))
         if method == "copyHome":
@@ -223,6 +230,9 @@ class Backend(Handler):
                 "version": marker.version if marker else None,
                 "nodeVersion": marker.node_version if marker else None,
             },
+            # The source installs and the version lists read: a setting, reported
+            # here so the configuration page need not ask the registry for it.
+            "registry": self._settings(host)["npmRegistry"] or DEFAULT_REGISTRY,
             "locale": self._locale(host),
             "strings": {name: page_strings(name) for name in ("en", "zh")},
         }
@@ -247,17 +257,51 @@ class Backend(Handler):
 
     def _versions(self, host: Host, refresh: bool) -> dict[str, Any]:
         """The registry's catalogue, cached for ``REGISTRY_MAX_AGE`` and re-read when the page refreshes."""
-        registry = self._settings(host)["npmRegistry"] or DEFAULT_REGISTRY
-        url = f"{registry.rstrip('/')}/@deepseek-ai%2Fdsh"
-        document = self._remote(host).json(url, f"dsh-{_digest(url)}.json", 0.0 if refresh else REGISTRY_MAX_AGE)
-        published = document.get("time") if isinstance(document.get("time"), dict) else {}
+        registry, document = self._registry(host, refresh)
+        published = self._published(document)
         versions = [version for version in document.get("versions", {}) if spec.SEMVER.match(version)]
         versions.sort(key=spec.version_key, reverse=True)
         return {
             "registry": registry,
-            "distTags": document.get("dist-tags", {}),
             "versions": [{"version": version, "published": published.get(version)} for version in versions],
         }
+
+    def _dist_tags(self, host: Host, refresh: bool) -> dict[str, Any]:
+        """The tags the registry publishes, with the version each names now.
+
+        The same document the catalogue comes from, so a page that shows both
+        reads one cached copy; a tag's version is the one a switch would
+        install, which is why it is resolved here rather than in the page.
+        """
+        registry, document = self._registry(host, refresh)
+        tags = document.get("dist-tags")
+        published = self._published(document)
+        resolved = tags if isinstance(tags, dict) else {}
+        return {
+            "registry": registry,
+            "tags": [
+                {"tag": str(tag), "version": str(version), "published": published.get(version)}
+                for tag, version in resolved.items()
+            ],
+        }
+
+    def _registry(self, host: Host, refresh: bool) -> tuple[str, dict[str, Any]]:
+        """The npm registry in use, and dsh's document there (cached unless ``refresh``)."""
+        registry = self._settings(host)["npmRegistry"] or DEFAULT_REGISTRY
+        url = f"{registry.rstrip('/')}/@deepseek-ai%2Fdsh"
+        return registry, self._remote(host).json(url, f"dsh-{_digest(url)}.json", 0.0 if refresh else REGISTRY_MAX_AGE)
+
+    def _published(self, document: dict[str, Any]) -> dict[str, Any]:
+        """The registry's ``time`` table, or an empty one when it carries none."""
+        times = document.get("time")
+        return times if isinstance(times, dict) else {}
+
+    def _tag_version(self, host: Host, tag: str) -> str | None:
+        """The version a dist-tag names now, from the registry's cached document."""
+        _, document = self._registry(host, False)
+        tags = document.get("dist-tags")
+        version = tags.get(tag) if isinstance(tags, dict) else None
+        return version if isinstance(version, str) else None
 
     def _checked(self, host: Host, found: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
         """What an update would change for this instance: dsh, and the Node.js the extension downloads.
@@ -275,7 +319,7 @@ class Backend(Handler):
         if installed is None:
             raise RpcError(REQUEST_FAILED, self._notice(host, "notInstalled"))
         wanted = spec.dsh_version(values)
-        target = wanted if spec.SEMVER.match(wanted) else self._versions(host, False)["distTags"].get(wanted)
+        target = wanted if spec.SEMVER.match(wanted) else self._tag_version(host, wanted)
         if not isinstance(target, str):
             raise RpcError(REQUEST_FAILED, self._notice(host, "noDistTag").format(tag=wanted))
         report: dict[str, Any] = {"current": installed, "latest": target, "hasUpdate": target != installed}

@@ -358,10 +358,33 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(unknown["error"]["code"], -32602)
 
     def test_all_management_frames_can_read_the_instance(self) -> None:
-        for frame in ("versions", "node", "configuration"):
+        for frame in ("versions", "dist-tags", "node", "configuration"):
             with self.subTest(frame=frame):
                 params = {"frame": frame, "method": "status", "context": {"instanceId": "dsh-1"}}
                 self.assertEqual(self.host.request("ui.frame.call", params)["result"]["instanceId"], "dsh-1")
+
+    def test_the_dist_tags_are_their_own_read(self) -> None:
+        # The catalogue and the tags are one section each, so a page reads one:
+        # the tags carry the version each names now, which a switch installs.
+        self.install_dsh("0.3.0")
+        tags = self.host.request(
+            "ui.frame.call",
+            {"frame": "dist-tags", "method": "distTags", "context": {"instanceId": "dsh-1"}},
+        )["result"]
+        self.assertEqual(tags["registry"], "https://registry.npmjs.org")
+        self.assertEqual(
+            tags["tags"],
+            [
+                {"tag": "latest", "version": "0.3.0", "published": None},
+                {"tag": "next", "version": "0.4.0-rc.1", "published": None},
+            ],
+        )
+        # The catalogue no longer carries them: that section lists versions.
+        versions = self.host.request(
+            "ui.frame.call",
+            {"frame": "versions", "method": "versions", "context": {"instanceId": "dsh-1"}},
+        )["result"]
+        self.assertNotIn("distTags", versions)
 
     def test_frame_status(self) -> None:
         package = self.root / "core" / "node_modules" / "@deepseek-ai" / "dsh"

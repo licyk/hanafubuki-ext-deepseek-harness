@@ -1,15 +1,16 @@
 /**
- * The version page's state, shared by its views: what the backend answered,
- * what is in flight, and the three things the page can ask it to do. Every
- * view reads the same instance, so the page has one store rather than one
- * per view — a refresh on the versions page is a refresh everywhere.
+ * A section's state: what the backend answered, what is in flight, and what
+ * the section can ask it to do. The sections are separate frames — the host
+ * shows one at a time — so each reads only what it shows: the status they all
+ * state, plus its own read. A page's store and the pages are one per frame;
+ * nothing here is shared between them.
  */
 
 import { computed, ref } from "vue";
 import * as client from "@hanafubuki/extension-sdk/frame";
 import type { FrameError } from "@hanafubuki/extension-sdk/frame";
 
-import type { Status, UpdateCheck, Versions } from "../types";
+import type { DistTags, Status, UpdateCheck, Versions } from "../types";
 
 /** How a failure reads: its kind, then what the host said. */
 export function describeFailure(error: unknown): string {
@@ -19,6 +20,7 @@ export function describeFailure(error: unknown): string {
 
 const status = ref<Status | null>(null);
 const versions = ref<Versions | null>(null);
+const distTags = ref<DistTags | null>(null);
 const check = ref<UpdateCheck | null>(null);
 
 const loading = ref(false);
@@ -30,9 +32,10 @@ const busy = ref(false);
 const message = ref("");
 const failed = ref(false);
 /** What the last action was about, so a view can say where its failure came from. */
-const scope = ref<"status" | "versions" | "check" | "action">("status");
+const scope = ref<"status" | "read" | "check" | "action">("status");
 
-let loaded = false;
+/** What this frame reads besides the status: its own list, and nothing it does not show. */
+type Read = "versions" | "distTags" | "none";
 
 function report(text: string, isFailure = false, from: typeof scope.value = "action"): void {
   message.value = text;
@@ -48,6 +51,17 @@ async function readStatus(): Promise<void> {
 /** `versions`: the registry's catalogue, re-read when `refresh` asks for it. */
 async function readVersions(refresh = false): Promise<void> {
   versions.value = await client.call<Versions>("versions", { refresh });
+}
+
+/** `distTags`: the tags the registry publishes, and the version each names now. */
+async function readDistTags(refresh = false): Promise<void> {
+  distTags.value = await client.call<DistTags>("distTags", { refresh });
+}
+
+/** This frame's own read, by name: the one thing it lists. */
+async function readOwn(kind: Read, refresh = false): Promise<void> {
+  if (kind === "versions") await readVersions(refresh);
+  if (kind === "distTags") await readDistTags(refresh);
 }
 
 /**
@@ -69,34 +83,33 @@ async function readCheck(refresh = false): Promise<void> {
   }
 }
 
-/** Everything, without a word about it: what the page does when it opens. */
-async function load(): Promise<void> {
+/** What a section does when it opens: the status, its own read, and the check. */
+async function load(kind: Read = "none"): Promise<void> {
   loading.value = true;
   message.value = "";
   failed.value = false;
   try {
     await readStatus();
-    await readVersions();
+    await readOwn(kind);
     await readCheck();
-    loaded = true;
   } catch (error) {
-    report(describeFailure(error), true, status.value ? "versions" : "status");
+    report(describeFailure(error), true, status.value ? "read" : "status");
   } finally {
     loading.value = false;
   }
 }
 
 /** The page's one refresh: the registry is read again, not its cache. */
-async function refresh(): Promise<void> {
+async function refresh(kind: Read = "none"): Promise<void> {
   refreshing.value = true;
   message.value = "";
   failed.value = false;
   try {
     await readStatus();
-    await readVersions(true);
+    await readOwn(kind, true);
     await readCheck(true);
   } catch (error) {
-    report(describeFailure(error), true, status.value ? "versions" : "status");
+    report(describeFailure(error), true, status.value ? "read" : "status");
   } finally {
     refreshing.value = false;
   }
@@ -170,6 +183,7 @@ export function useVersionPage() {
   return {
     status,
     versions,
+    distTags,
     check,
     loading,
     refreshing,
@@ -180,7 +194,6 @@ export function useVersionPage() {
     scope,
     locale,
     strings,
-    loaded,
     t,
     load,
     refresh,

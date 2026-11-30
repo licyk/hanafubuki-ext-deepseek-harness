@@ -1,6 +1,8 @@
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
+import { PAGES, type PageId } from "./src/pages";
+
 // The extension has three management sections, each its own frame page under
 // `ui/<page>/` (manifest `contributes.ui`, one entry per page). Every page is
 // built from the same sources, and each is served under a policy of
@@ -16,10 +18,6 @@ const HOST_MODULES: Record<string, string> = {
   "@hanafubuki/extension-sdk/ui": "../../__hanafubuki/ui.js",
   vue: "../../__hanafubuki/vue.js",
 };
-
-/** The management sections, one frame page each: its entry, and where it goes. */
-export const PAGES = ["versions", "node", "configuration"] as const;
-export type PageId = (typeof PAGES)[number];
 
 /**
  * One page per build, `--mode <page>`: the entry HTML's `data-page` names it,

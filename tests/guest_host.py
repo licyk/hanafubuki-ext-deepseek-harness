@@ -5,8 +5,20 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+from pykardia import Context
 from pykardia.hmr import GuestCommand, GuestProcess, ProcessGuest, Spawner
+from pykardia.hmr.action import HostAction, register_action
 from pykardia.hmr.guest import CallControl, Export, GuestHost
+
+
+class Answering(HostAction):
+    """The host side of `hanafubuki.host`: the test's own answers, synchronously."""
+
+    def __init__(self, answer: Callable) -> None:
+        self.answer = answer
+
+    def call(self, method: str, args: Any) -> Any:
+        return self.answer(method, args)
 
 
 class StartedChild(Spawner):
@@ -19,7 +31,13 @@ class StartedChild(Spawner):
 
 class ExtensionGuest(GuestHost):
     def __init__(self, child: subprocess.Popen[bytes], answer: Callable) -> None:
-        super().__init__(None, None)
+        # A root context with the host action registered, not `(None, None)`:
+        # the ABI refuses every host call while `ctx` is `None` ("unavailable
+        # while reading module metadata") and resolves `hanafubuki.host`
+        # through the context, where a real host registers it.
+        context = Context.new()
+        register_action(context, "hanafubuki.host", Answering(answer))
+        super().__init__(context, None)
         self.answer = answer
         self.child = child
         self.instance = ProcessGuest(GuestCommand(""), StartedChild(child), timeout=15).instantiate(self)

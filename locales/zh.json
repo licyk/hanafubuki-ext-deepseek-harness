@@ -45,6 +45,8 @@
     "unknown": "未知",
     "paths": "路径",
     "distTags": "发布标签",
+    "distTagsHint": "每个标签都解析为当前指向的版本；切换到某个标签，安装的是更新执行时该标签指向的版本。",
+    "noDistTags": "源没有发布任何标签。",
     "noVersions": "源没有此页面可显示的版本。",
     "showPrereleases": "显示预发布版本",
     "loading": "加载中…",

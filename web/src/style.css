@@ -1,8 +1,17 @@
 /* The page's own layout lives in `App.vue`'s scoped styles; the controls, the
    type and the colours come from the application's UI kit (`__hanafubuki/ui.css`)
    and its components (`__hanafubuki/ui-components.css`), both linked by
-   `index.html` and served beside the frame client. All this needs is a body
-   with no margin of its own, so the page's padding is the frame's. */
+   `index.html` and served beside the frame client. */
+
+/*
+ * A section is the panel's height, not its content's: the frame client tells
+ * the host the height of the root element, so a root that grew with its list
+ * would make the host's panel scroll and shrink the frame back. The root stays
+ * the viewport's height and the one region inside it scrolls.
+ */
+html,
 body {
+  height: 100%;
   margin: 0;
+  overflow: hidden;
 }

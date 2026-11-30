@@ -6,7 +6,7 @@
  */
 
 /** The pages, in the order the manifest lists them. */
-export const PAGES = ["versions", "node", "configuration"] as const;
+export const PAGES = ["versions", "dist-tags", "node", "configuration"] as const;
 
 /** One of them. */
 export type PageId = (typeof PAGES)[number];

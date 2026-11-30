@@ -61,15 +61,20 @@ The rest of this section, and [Isolation](#isolation), are about `dsh`.
   ([How launching works](#how-launching-works)).
 - **Terminal**: the instance's terminal opens in `core` with the instance's
   `dsh`, `npm` and `node` first on `PATH` ([Isolation](#isolation)).
-- **Three management sections**: an instance has *DeepSeek Harness versions*,
-  *Node.js* and *DeepSeek Harness configuration* in its management rail, one
-  frame each (`contributes.ui`, `management.sections`), with the section's one
-  **Refresh** at its header's trailing end. The versions section is laid out
-  as the application's own version panel is: the current and latest version
-  and how many the registry lists; **Check for updates** with its verdict, the
-  Node.js it compared, and when it answered; then one row per npm version
-  with **Switch** (which asks Hanafubuki to update the instance with that
-  version, after a confirmation); then the dist-tags. The Node.js section
+- **Four management sections**: an instance has *DeepSeek Harness versions*,
+  *DeepSeek Harness dist-tags*, *Node.js* and *DeepSeek Harness configuration*
+  in its management rail, one frame each (`contributes.ui`,
+  `management.sections`), with the section's one **Refresh** at its header's
+  trailing end. Each section pins its facts and toolbar and scrolls the one
+  region below them, so the panel never scrolls and the page follows the
+  window's width and height. The versions section is laid out as the
+  application's own version panel is: the current and latest version and how
+  many the registry lists; **Check for updates** with its verdict, the Node.js
+  it compared, and when it answered; then one row per npm version with
+  **Switch** (which asks Hanafubuki to update the instance with that version,
+  after a confirmation). The dist-tags section lists the tags the registry
+  publishes, the version each names now, and a switch that installs whatever
+  that tag points at when the update runs. The Node.js section
   reports which Node.js runs (the managed one, "your own (vX)", or "uses the
   system's Node.js and dsh (`<prefix>`)"), the version its install values ask
   for, where it is, and whether an update would move it. The configuration
@@ -330,7 +335,7 @@ What is not discovered:
 | `types/dsh.toml`, `types/dsh-global.toml` | The two types: components, environment, parameters, operations, the `web` role, discovery. |
 | `backend/` | The Python backend: `main.py` (the handler), `spec.py` (the parameters), `node_release.py` (the Node.js release), `layout.py` (the components and the layouts), `plans.py` (the steps and the command), `home.py` (dsh's homes and the copy), `copied.py` (which instances it was copied into), `remote.py` (fetching and caching). |
 | `launcher/` | What the host runs: `launch.py`, `start-dsh.mjs`, `intercept.mjs`, `open-stub.mjs`. |
-| `ui/versions/`, `ui/node/`, `ui/configuration/` | The three built frame pages (committed). |
+| `ui/versions/`, `ui/dist-tags/`, `ui/node/`, `ui/configuration/` | The four built frame pages (committed). |
 | `web/src/screens/` | One file per page: `VersionsPage`, `NodePage`, `ConfigurationPage`. |
 | `web/src/views/` | What each shows: `VersionsView` (dsh), `NodeView`, `ConfigurationView`. |
 | `web/src/components/` | What they are built from: `VersionRowList` (the ruled version list), `FactGrid` (the labelled facts), `UpdateBand` (the check's verdict), `SectionShell` (a section's heading and actions). |
@@ -472,12 +477,15 @@ npm 配置和 `~/.dsh`。
   `dsh-global` 实例的 dsh 数据在 `~/.dsh`，删除实例不会删除它。
 - 设置：可配置 npm 源（如 `https://registry.npmmirror.com`）和 Node.js 下载镜像
   （如 `https://cdn.npmmirror.com/binaries/node`）。
-- 三个管理分区：实例的管理栏中有 *DeepSeek Harness 版本*、*Node.js*、
-  *DeepSeek Harness 配置* 三项，各自一个框架页（`contributes.ui` 的
-  `management.sections`），「刷新」在页头末尾。版本分区按应用自身「版本」面板的样式
-  组织——先是当前版本、最新版本与可用版本数，再是「检查更新」及其结论、所比较的
-  Node.js 和检查时间，然后是每个已发布版本一行的版本列表（当前版本在行内标出，其余行
-  各带「切换」），最后是发布标签。Node.js 分区报告正在运行的 Node.js、安装值请求的
+- 四个管理分区：实例的管理栏中有 *DeepSeek Harness 版本*、*DeepSeek Harness
+  发布标签*、*Node.js*、*DeepSeek Harness 配置* 四项，各自一个框架页
+  （`contributes.ui` 的 `management.sections`），「刷新」在页头末尾。每个分区把事实与
+  工具栏固定在上方，只让下方那一个区域滚动，因此面板本身不滚动，页面随窗口的宽度与
+  高度自适应。版本分区按应用自身「版本」面板的样式组织——先是当前版本、最新版本与
+  可用版本数，再是「检查更新」及其结论、所比较的 Node.js 和检查时间，然后是每个已
+  发布版本一行的版本列表（当前版本在行内标出，其余行各带「切换」）。发布标签分区列出
+  源发布的标签、各自当前指向的版本，以及安装该标签当时所指向版本的「切换」。Node.js
+  分区报告正在运行的 Node.js、安装值请求的
   版本、其位置，以及更新是否会移动它。配置分区报告 dsh 主目录与源，并提供
   「从 ~/.dsh 复制」。
   它使用 Hanafubuki 提供给框架的 Vue 组件包（`__hanafubuki/ui.js`，与

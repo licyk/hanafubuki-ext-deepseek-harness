@@ -10,7 +10,7 @@ const showPrereleases = ref(true);
 </script>
 
 <template>
-  <App>
+  <App read="versions">
     <VersionsView v-model:show-prereleases="showPrereleases" />
   </App>
 </template>

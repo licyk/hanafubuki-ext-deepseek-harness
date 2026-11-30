@@ -19,6 +19,8 @@ export interface Status {
   canCopyHome: boolean;
   copying: boolean;
   requested: { version: string | null; nodeVersion: string | null };
+  /** The npm registry installs and the version lists read. */
+  registry: string;
   locale: string;
   strings: Record<string, Record<string, string>>;
 }
@@ -32,8 +34,20 @@ export interface PublishedVersion {
 /** `versions`: the registry's catalogue, newest first. */
 export interface Versions {
   registry: string;
-  distTags: Record<string, string>;
   versions: PublishedVersion[];
+}
+
+/** One dist-tag, and the version it names now. */
+export interface DistTag {
+  tag: string;
+  version: string;
+  published: string | null;
+}
+
+/** `distTags`: the tags the registry publishes, which a switch may name instead of a version. */
+export interface DistTags {
+  registry: string;
+  tags: DistTag[];
 }
 
 /** One component an update would change: dsh, and the Node.js this extension downloads. */

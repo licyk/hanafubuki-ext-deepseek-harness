@@ -45,6 +45,8 @@
     "unknown": "Unknown",
     "paths": "Path",
     "distTags": "Dist-tags",
+    "distTagsHint": "Each tag is the version it names now; switching to one installs whatever that tag points at when the update runs.",
+    "noDistTags": "The registry publishes no dist-tag.",
     "noVersions": "The registry lists no version this page can show.",
     "showPrereleases": "Show pre-releases",
     "loading": "Loading…",

@@ -1,27 +1,34 @@
 <script setup lang="ts">
 // dsh versions: the facts of what is installed, the verdict of the update
 // check, and every published version as its own switchable row. This is the
-// application's version management (gestione/VersionsPanel + VersionEntryList)
-// shaped onto a dsh that npm publishes: a package list has no branch, commit
-// or date to head a section with, so its facts are the current and latest
-// version and how many the registry lists.
-import { computed } from "vue";
-import { BaseSwitch, LoadingState } from "@hanafubuki/extension-sdk/ui";
+// application's version management applied to a package npm publishes: its
+// `VersionEntryList` draws the rows, in the one region this section scrolls.
+import { computed, ref } from "vue";
+import {
+  BaseSwitch,
+  DescriptionList,
+  LoadingState,
+  ScrollRegion,
+  VersionEntryList,
+  type VersionListEntry,
+} from "@hanafubuki/extension-sdk/ui";
 
-import FactGrid from "../components/FactGrid.vue";
-import SectionShell from "../components/SectionShell.vue";
 import UpdateBand from "../components/UpdateBand.vue";
-import VersionRowList from "../components/VersionRowList.vue";
-import type { VersionRow } from "../components/VersionRowList.vue";
-import { isPrerelease, publishedDate } from "../lib/format";
+import { isPrerelease } from "../lib/format";
 import { useVersionPage } from "../composables/useVersionPage";
 
 const page = useVersionPage();
+const scrollRoot = ref<InstanceType<typeof ScrollRegion> | null>(null);
 
 const showPrereleases = defineModel<boolean>("showPrereleases", { default: true });
 
-/** The `latest` dist-tag, which the list marks as it does its own. */
-const latestTag = computed(() => page.versions.value?.distTags?.latest ?? null);
+/**
+ * The newest stable release, which the list marks as it does in the
+ * application: its own `latest` pill. The update check resolves it for the
+ * values the instance records, so a check that did not run leaves none marked
+ * rather than guessing from the list's order.
+ */
+const latestVersion = computed(() => page.check.value?.latest ?? null);
 
 /** The versions to show, newest first, pre-releases filtered as asked. */
 const available = computed(() =>
@@ -31,44 +38,29 @@ const available = computed(() =>
 );
 
 /** The registry's rows: one per version, the installed one marked in place. */
-const rows = computed<VersionRow[]>(() => {
+const rows = computed<VersionListEntry[]>(() => {
   const installed = page.status.value?.installed ?? null;
   return available.value.map((entry) => {
     const badges: string[] = [];
-    if (entry.version === latestTag.value) badges.push(page.t("latest"));
+    if (entry.version === latestVersion.value) badges.push(page.t("latest"));
     if (isPrerelease(entry.version)) badges.push(page.t("prerelease"));
     return {
       id: entry.version,
       isCurrent: entry.version === installed,
       badges: badges.length ? badges : undefined,
       switchTitle: page.t("switchTo", { version: entry.version }),
-      detail: publishedDate(entry.published),
     };
   });
-});
-
-/** The dist-tags, which a switch may name instead of a version. */
-const tagRows = computed<VersionRow[]>(() => {
-  const installed = page.status.value?.installed ?? null;
-  const tags = page.versions.value?.distTags ?? {};
-  return Object.entries(tags).map(([tag, version]) => ({
-    id: tag,
-    isCurrent: version === installed,
-    badges: [version],
-    switchTitle: page.t("switchTo", { version }),
-  }));
 });
 
 const facts = computed(() => [
   {
     label: page.t("currentVersion"),
     value: page.status.value?.installed ?? page.t("notInstalled"),
-    mono: true,
   },
   {
     label: page.t("latestVersion"),
-    value: latestTag.value ?? "—",
-    mono: true,
+    value: latestVersion.value ?? "—",
   },
   {
     label: page.t("availableVersions"),
@@ -92,67 +84,96 @@ const blocked = computed(() => page.busy.value || running.value);
 </script>
 
 <template>
-  <SectionShell :title="page.t('versionsTitle')">
-    <template #actions>
-      <span class="toggle">
-        <span id="prereleases-label">{{ page.t("showPrereleases") }}</span>
+  <!--
+    One root, so the section is a flex column: the pinned part keeps its
+    height and the region under it takes the rest. Two roots would put both
+    on the page's column and squeeze the pinned part into the region.
+  -->
+  <section class="section">
+    <!-- What the section pins: the facts, the check's verdict and the toggle. -->
+    <div class="pinned">
+      <DescriptionList :rows="facts" />
+
+      <UpdateBand
+        v-if="page.status.value && page.status.value.nodeSource !== 'prefix'"
+        :check="page.check.value"
+        :checking="page.checking.value"
+        :disabled="page.busy.value"
+        :verdict="verdict"
+        :check-label="checkLabel"
+        :check-action="page.t('checkNow')"
+        :checking-label="page.t('checking')"
+        :unknown-label="page.t('unknown')"
+        :node-label="page.t('node')"
+        :update-label="page.t('updateAvailable')"
+        checkable
+        @check="page.checkNow()"
+      />
+
+      <p v-if="running" class="note">{{ page.t("running") }}</p>
+
+      <div class="toolbar">
+        <span id="prereleases-label" class="toolbar__label">{{ page.t("showPrereleases") }}</span>
         <BaseSwitch v-model="showPrereleases" aria-labelledby="prereleases-label" />
-      </span>
-    </template>
+        <span class="toolbar__spacer" aria-hidden="true" />
+        <span class="note">{{ page.t("registry") }}: {{ page.versions.value?.registry ?? "—" }}</span>
+      </div>
+    </div>
 
-    <FactGrid :facts="facts" />
-
-    <UpdateBand
-      v-if="page.status.value && page.status.value.nodeSource !== 'prefix'"
-      :check="page.check.value"
-      :checking="page.checking.value"
-      :disabled="page.busy.value"
-      :verdict="verdict"
-      :check-label="checkLabel"
-      :check-action="page.t('checkNow')"
-      :checking-label="page.t('checking')"
-      :unknown-label="page.t('unknown')"
-      :node-label="page.t('node')"
-      :update-label="page.t('updateAvailable')"
-      checkable
-      @check="page.checkNow()"
-    />
-
-    <p v-if="running" class="note">{{ page.t("running") }}</p>
-
-    <LoadingState v-if="!page.versions.value" :text="page.t('loading')" />
-    <VersionRowList
-      v-else
-      :rows="rows"
-      :source-key="`${page.status.value?.instanceId ?? ''}:${showPrereleases}`"
-      :busy="blocked"
-      fill
-      :empty-text="page.t('noVersions')"
-      :switch-label="page.t('switch')"
-      :installed-label="page.t('installed')"
-      :loading-label="page.t('loading')"
-      @activate="page.switchTo($event)"
-    />
-
-    <p class="note">
-      {{ page.t("registry") }}: {{ page.versions.value?.registry ?? "—" }}
-    </p>
-  </SectionShell>
-
-  <SectionShell v-if="tagRows.length" :title="page.t('distTags')">
-    <VersionRowList
-      :rows="tagRows"
-      :source-key="`tags:${page.status.value?.instanceId ?? ''}`"
-      :busy="blocked"
-      :switch-label="page.t('switch')"
-      :installed-label="page.t('installed')"
-      :loading-label="page.t('loading')"
-      @activate="page.switchTo($event)"
-    />
-  </SectionShell>
+    <!-- The one region that scrolls: the section's list, at the height left over. -->
+    <ScrollRegion ref="scrollRoot" bordered>
+      <LoadingState v-if="!page.versions.value" :text="page.t('loading')" />
+      <VersionEntryList
+        v-else
+        :entries="rows"
+        :source-key="`${page.status.value?.instanceId ?? ''}:${showPrereleases}`"
+        :busy="blocked"
+        :empty-text="page.t('noVersions')"
+        @activate="page.switchTo($event)"
+      />
+    </ScrollRegion>
+  </section>
 </template>
 
 <style scoped>
+/*
+ * The section is the page's remaining height: what it pins keeps its own, and
+ * the scroll region under it takes the rest. `min-height: 0` on both is what
+ * lets the region shrink far enough to scroll instead of pushing the page.
+ */
+.section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.pinned {
+  display: flex;
+  /* Its own height, never the region's: only the region below gives way. */
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.toolbar__label {
+  color: var(--text-secondary);
+  font: var(--type-caption);
+}
+
+.toolbar__spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .toggle {
   display: inline-flex;
   align-items: center;

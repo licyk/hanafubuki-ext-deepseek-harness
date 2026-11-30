@@ -1,14 +1,12 @@
 <script setup lang="ts">
 // Node.js: which one the instance runs, which version its install values ask
-// for, and whether an update would move it. This page reports; it does not
+// for, and whether an update would move it. This section reports; it does not
 // choose. `nodeVersion` is one of the type's install parameters, so the
 // maintenance panel's install form owns changing it, and a switch of dsh from
-// the versions page keeps whatever that form recorded.
+// the versions section keeps whatever that form recorded.
 import { computed } from "vue";
-import { InfoBar, StatusBadge } from "@hanafubuki/extension-sdk/ui";
+import { DescriptionList, InfoBar, ScrollRegion, StatusBadge } from "@hanafubuki/extension-sdk/ui";
 
-import FactGrid from "../components/FactGrid.vue";
-import SectionShell from "../components/SectionShell.vue";
 import { useVersionPage } from "../composables/useVersionPage";
 
 const page = useVersionPage();
@@ -30,17 +28,14 @@ const facts = computed(() => {
           ? page.t("nodeOwn", { version: found.node ?? page.t("unknown") })
           : (found.node ?? page.t("unknown"))
         : page.t("loading"),
-      mono: true,
     },
     {
       label: page.t("requestedNode"),
       value: found?.nodeVersion ?? page.t("nodeFromInstall"),
-      mono: true,
     },
     {
       label: page.t("paths"),
       value: found?.nodeSource === "prefix" ? (found.prefix ?? "—") : (found?.nodePath ?? "—"),
-      mono: true,
     },
   ];
 });
@@ -53,35 +48,50 @@ const source = computed(() => {
   if (found.nodeSource === "own") return page.t("nodeExternal", { path: found.nodePath });
   return page.t("nodeManaged", { version: found.nodeVersion ?? "—" });
 });
+
+/** The component's current and next version, as one line. */
+const movement = computed(() => {
+  const part = component.value;
+  if (!part) return "—";
+  return [part.current, part.latest !== part.current ? part.latest : null].filter(Boolean).join(" → ");
+});
 </script>
 
 <template>
-  <SectionShell :title="page.t('node')">
-    <FactGrid :facts="facts" />
+  <section class="section">
+    <!-- The one region this section scrolls: what it reports, at the height left over. -->
+    <ScrollRegion>
+      <div class="stack">
+        <DescriptionList :rows="facts" />
 
-    <div v-if="component" class="verdict">
-      <StatusBadge :tone="component.hasUpdate ? 'warning' : 'success'">
-        {{
-          component.hasUpdate
-            ? page.t("updateAvailable")
-            : page.t("upToDate")
-        }}
-      </StatusBadge>
-      <span class="verdict__detail">
-        <span class="verdict__mono">{{
-          [component.current, component.latest !== component.current ? component.latest : null]
-            .filter(Boolean)
-            .join(" → ") || "—"
-        }}</span>
-      </span>
-    </div>
+        <div v-if="component" class="verdict">
+          <StatusBadge :tone="component.hasUpdate ? 'warning' : 'success'">
+            {{ component.hasUpdate ? page.t("updateAvailable") : page.t("upToDate") }}
+          </StatusBadge>
+          <span class="verdict__detail mono">{{ movement }}</span>
+        </div>
 
-    <InfoBar :open="Boolean(source)" severity="info" :message="source" />
-    <p class="note">{{ page.t("nodeMaintenance") }}</p>
-  </SectionShell>
+        <InfoBar :open="Boolean(source)" severity="info" :message="source" />
+        <p class="note">{{ page.t("nodeMaintenance") }}</p>
+      </div>
+    </ScrollRegion>
+  </section>
 </template>
 
 <style scoped>
+.section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .verdict {
   display: flex;
   flex-wrap: wrap;
@@ -94,7 +104,7 @@ const source = computed(() => {
   font: var(--type-caption);
 }
 
-.verdict__mono {
+.mono {
   font-family: var(--font-mono);
 }
 
