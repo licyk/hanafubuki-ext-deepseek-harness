@@ -11,6 +11,7 @@ import * as client from "@hanafubuki/extension-sdk/frame";
 import { InfoBar, RefreshButton } from "@hanafubuki/extension-sdk/ui";
 
 import { useVersionPage } from "./composables/useVersionPage";
+import { useWindowHeight } from "./composables/useWindowHeight";
 
 const props = defineProps<{
   /** What this frame lists besides the status; the refresh reads only that. */
@@ -18,6 +19,8 @@ const props = defineProps<{
 }>();
 
 const page = useVersionPage();
+// The one window measurement the page may scale its list to (see the module).
+useWindowHeight();
 
 /** The bar's text and severity, kept while it collapses so it leaves with what it showed. */
 const bar = ref<{ text: string; severity: "info" | "error" }>({ text: "", severity: "info" });
@@ -71,22 +74,18 @@ onMounted(() => {
 
 <style scoped>
 /*
- * The frame's whole height, and never more: the host gives a management
- * section the panel's height and follows what the page reports, so a page
- * that kept its own height would make the panel scroll instead of the one
- * list it shows. The page is therefore a column that fills the viewport, and
- * everything below the header and the bar gives way to the section, whose own
- * scroll region is the only thing that scrolls.
+ * The page's height follows its content, because the host sizes the frame to
+ * what this page reports (see `style.css`). It fills the width it is given and
+ * never scrolls itself: the section under the header owns the one scroll
+ * region, so the page's own height is the pinned part plus that region.
  */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  height: 100vh;
-  max-height: 100vh;
   box-sizing: border-box;
-  overflow: hidden;
+  min-width: 0;
 }
 
 .page__head {

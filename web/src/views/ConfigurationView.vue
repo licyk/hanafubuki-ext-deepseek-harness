@@ -62,9 +62,15 @@ const blocked = computed(() => page.busy.value || status.value?.running === true
 <style scoped>
 .section {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
+}
+
+/* The one region, sized from the window rather than the frame. */
+.section :deep(.manage-scroll-region) {
+  height: clamp(240px, calc(var(--frame-window-height) - 120px), 900px);
+  min-height: 0;
+  flex: 0 0 auto;
 }
 
 .stack {

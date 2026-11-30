@@ -4,14 +4,29 @@
    `index.html` and served beside the frame client. */
 
 /*
- * A section is the panel's height, not its content's: the frame client tells
- * the host the height of the root element, so a root that grew with its list
- * would make the host's panel scroll and shrink the frame back. The root stays
- * the viewport's height and the one region inside it scrolls.
+ * The root must not be the frame's height. The client reports the height of
+ * `<html>` and the host sizes the iframe to it (`docs/extension-protocol.md`,
+ * Frames: "a page does not size its root to the frame"): a root of `100%` or
+ * `100vh` reads back the height the host just set, so the two hold each other
+ * at whatever the frame started with (240px) and the page can never grow.
+ * The document therefore sizes to its content, and the list's own bounded
+ * region is what scrolls.
  */
 html,
 body {
-  height: 100%;
   margin: 0;
-  overflow: hidden;
+}
+
+/*
+ * The one measurement a page may scale to. Every unit of the page's own height
+ * (`%`, `vh`, `svh`) is a unit of the frame, and the frame is the height the
+ * page reports — so those climb with each other and never settle (see above).
+ * The display is not the frame: `useWindowHeight` sets this to the browser's
+ * usable height, which the frame cannot move, and keeps it current.
+ *
+ * The fallback is a constant, never a unit of the frame: a stale or missing
+ * measurement must not start the climb again.
+ */
+:root {
+  --frame-window-height: 720px;
 }

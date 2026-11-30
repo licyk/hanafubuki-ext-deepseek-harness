@@ -137,16 +137,27 @@ const blocked = computed(() => page.busy.value || running.value);
 
 <style scoped>
 /*
- * The section is the page's remaining height: what it pins keeps its own, and
- * the scroll region under it takes the rest. `min-height: 0` on both is what
- * lets the region shrink far enough to scroll instead of pushing the page.
+ * The page's height is its content's (the host sizes the frame to that), so
+ * the list's region cannot take "whatever is left": it is bounded instead, and
+ * scrolls inside that bound while the page around it stays put.
  */
 .section {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
+}
+
+/*
+ * The one bounded, scrolling box. Its height is the window's, less the pinned
+ * part above it and the page's own padding, so the list fills the instance's
+ * management panel and shrinks with the window; `--frame-window-height` is the
+ * browser's usable height, not the frame's (see `useWindowHeight`).
+ */
+.section :deep(.manage-scroll-region) {
+  height: clamp(200px, calc(var(--frame-window-height) - 90px), 900px);
+  min-height: 0;
+  flex: 0 0 auto;
 }
 
 .pinned {
