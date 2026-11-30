@@ -94,7 +94,7 @@ The rest of this section, and [Isolation](#isolation), are about `dsh`.
 
 ## Requirements
 
-- Hanafubuki 0.4 or later (below 0.5): backend-provided types with
+- Hanafubuki 0.4.16 or later (below 0.5), with extension API 2 and the Kardia guest transport: backend-provided types with
   `preview`, component labels, `[environment]` (with `unset`), the
   `terminal` operation, `strip` and `replace`, `{host.python}`,
   `{extension.root}` and `{instance.root}`; external components and the
@@ -339,18 +339,17 @@ What is not discovered:
 | `locales/`, `schemas/`, `images/` | Strings (en, zh), the Settings form, the type's preview. |
 | `tests/` | The tests; `scripts/package.py` builds the archive. |
 
-The SDK and `sd_webui_all_in_one` come with Hanafubuki. The tests find them
-through `HANAFUBUKI_SDK_PYTHON` (the directory holding `hanafubuki_extension`,
-default `../Hanafubuki-dev/sdk/python`) and `SD_WEBUI_ALL_IN_ONE_PATH` (a
-checkout of sd-webui-all-in-one or Hanafubuki's launcher code, default
-`../sd-webui-all-in-one`), and skip what needs one they cannot find; the
-intercept and launcher tests need `node` (24.9 or later) on `PATH`.
+Hanafubuki installs the published Python SDK from `requirements.txt`. The
+protocol tests run the backend under a Kardia process host. The launcher tests
+read the application's launcher code from `SD_WEBUI_ALL_IN_ONE_PATH`
+(default `../sd-webui-all-in-one`) and require Node.js 24.9 or newer on PATH.
 
 ```sh
+python -m pip install -r requirements.txt 'pykardia[host]==0.6.0' pytest
 python -m pytest                       # or: python -m unittest discover -s tests -t .
 HFX_NETWORK_TESTS=1 python -m pytest tests/test_network.py   # nodejs.org and npm, live
 python -m ruff check . && python -m ruff format --check .
-python -m ty check --extra-search-path . --extra-search-path <sdk> --extra-search-path <launcher code> \
+python -m ty check --extra-search-path . --extra-search-path <launcher code> \
   --extra-search-path <launcher code>/sd_webui_all_in_one/patcher backend launcher scripts tests
 ```
 
@@ -379,8 +378,8 @@ three imports external and maps them to the host's files,
 
 | Import | Built as (from `ui/versions/index.js`) |
 | --- | --- |
-| `hanafubuki-frame` | `../../__hanafubuki/frame.js`, the frame client |
-| `hanafubuki-ui` | `../../__hanafubuki/ui.js`, the components |
+| `@hanafubuki/extension-sdk/frame` | `../../__hanafubuki/frame.js`, the frame client |
+| `@hanafubuki/extension-sdk/ui` | `../../__hanafubuki/ui.js`, the components |
 | `vue` | `../../__hanafubuki/vue.js`, Vue's runtime |
 
 so the page and `ui.js` (which imports `./vue.js`) share the host's one Vue
@@ -400,22 +399,8 @@ is only the page's layout. Nothing in it sizes the document or clips its
 overflow: the frame follows the page's height, and the instance's
 management section scrolls it.
 
-The typings are unedited copies of Hanafubuki's (the SDK is not published as
-a package, and the page must build from this repository alone):
-`web/hanafubuki/frame.d.ts` is `sdk/frame/frame.d.ts`, and
-`web/hanafubuki/ui.d.ts` is `sdk/ui/ui.d.ts` (generated there by `bun run
-export:frontend-interfaces`); `tsconfig.json` maps `hanafubuki-frame` and
-`hanafubuki-ui` to them. Refresh them from a Hanafubuki checkout when the
-client or the bundle changes (they are 0.4.13's, the newest of the 0.4
-line this extension supports; `tests/test_sdk_contract.py` compares them
-with a checkout at `../Hanafubuki-dev` or `HANAFUBUKI_CHECKOUT`, and checks
-that every frame-client function and UI component the page uses is
-declared):
-
-```sh
-cp ../Hanafubuki/sdk/frame/frame.d.ts web/hanafubuki/frame.d.ts
-cp ../Hanafubuki/sdk/ui/ui.d.ts web/hanafubuki/ui.d.ts
-```
+TypeScript resolves the frame and UI declarations from the published
+`@hanafubuki/extension-sdk@0.4.16` development dependency.
 
 ## Packaging
 
@@ -423,7 +408,7 @@ cp ../Hanafubuki/sdk/ui/ui.d.ts web/hanafubuki/ui.d.ts
 python scripts/package.py            # dist/io.github.licyk.deepseek-harness-<version>.zip and dist/latest.json
 ```
 
-The archive holds the manifest, `README.md`, `LICENSE`, `types/`,
+The archive holds the manifest, `requirements.txt`, `README.md`, `LICENSE`, `types/`,
 `locales/`, `schemas/`, `images/`, `backend/`, `launcher/` and `ui/`;
 `web/`, `tests/`, `scripts/` and caches stay out. Build the page first.
 
@@ -510,16 +495,13 @@ npm 配置和 `~/.dsh`。
   版本页面也有自己的「检查更新」：它按实例记录的 `version` 与 `nodeVersion` 给出同样的结论、
   两个组件各自的版本与检查时间，`refresh` 时重新读取注册表而非使用缓存。全局 npm 安装
   （`dsh-global`）由你自行更新，不做检查。
-- 需要 Hanafubuki 0.4 及以上（低于 0.5）：`rebuildable` 组件与 `provider.installPlan` 的
+- 需要 Hanafubuki 0.4.16 及以上（低于 0.5），使用扩展 API 2 和 Kardia 进程协议：`rebuildable` 组件与 `provider.installPlan` 的
   `recreateComponents`、`provider.checkUpdate` 的 `components`、`provider.manage` 的操作表单
   `values`、帧客户端的 `updateInstance(values, mode)`，以及 `instances.configuration`。
 - 开发：`web/` 中执行 `npm ci && npm run build` 构建版本页面；以开发链接安装时，
   文件夹内不能有符号链接（`web/.npmrc` 已设置 `bin-links=false`）。
-  `web/hanafubuki/frame.d.ts` 与 `web/hanafubuki/ui.d.ts` 分别是 Hanafubuki
-  `sdk/frame/frame.d.ts` 与 `sdk/ui/ui.d.ts` 的原样副本（当前为 0.4.13，即所支持
-  0.4 系列的最新版；`tests/test_sdk_contract.py` 会与 `../Hanafubuki-dev` 或
-  `HANAFUBUKI_CHECKOUT` 指定的检出逐字节比对，并检查页面用到的每个帧客户端函数与
-  界面组件都已在声明中导出）；构建时 `vue`、组件包和框架客户端都不打包，而是引用
-  `../../__hanafubuki/` 下宿主提供的文件。
+  后端通过 `requirements.txt` 安装 PyPI 包 `hanafubuki-extension==0.4.16`。
+  版本页从 npm 包 `@hanafubuki/extension-sdk@0.4.16` 加载类型声明，运行时通过
+  `../../__hanafubuki/` 加载宿主提供的 Vue、组件和帧客户端。
   `python scripts/package.py` 生成安装包和 `latest.json`，发布时将两者一起上传到
   Release `v<version>`。

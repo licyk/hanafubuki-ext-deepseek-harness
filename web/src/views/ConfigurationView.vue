@@ -4,7 +4,7 @@
 // are the extension's Settings fields, named here so a reader looking for them
 // knows where they are; this page changes none of them.
 import { computed } from "vue";
-import { InfoBar, ProgressBar } from "hanafubuki-ui";
+import { InfoBar, ProgressBar } from "@hanafubuki/extension-sdk/ui";
 
 import FactGrid from "../components/FactGrid.vue";
 import SectionShell from "../components/SectionShell.vue";

@@ -6,8 +6,8 @@
  */
 
 import { computed, ref } from "vue";
-import * as client from "hanafubuki-frame";
-import type { FrameError } from "hanafubuki-frame";
+import * as client from "@hanafubuki/extension-sdk/frame";
+import type { FrameError } from "@hanafubuki/extension-sdk/frame";
 
 import type { Status, UpdateCheck, Versions } from "../types";
 
@@ -57,6 +57,7 @@ async function readVersions(refresh = false): Promise<void> {
  * would have been, not as a page-level error.
  */
 async function readCheck(refresh = false): Promise<void> {
+  if (status.value?.nodeSource === "prefix") return;
   checking.value = true;
   try {
     check.value = await client.call<UpdateCheck>("checkUpdate", { refresh });

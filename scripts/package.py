@@ -7,8 +7,8 @@ by default), the files at the archive's root, as Hanafubuki installs it from
 Settings > Extensions, and ``<out>/latest.json`` beside it: the update source
 the manifest's ``[update] url`` names, one entry for every system, whose
 ``download_url`` is the archive as the release ``v<version>`` publishes it.
-Build the frame first (``npm run build`` in ``web/``): the archive holds
-``ui/versions`` as it is.
+Build the management frames first (``npm run build`` in ``web/``): the archive holds
+all three pages under ``ui/``.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ INCLUDED = [
     "hanafubuki-extension.toml",
     "README.md",
     "LICENSE",
+    "requirements.txt",
     "types",
     "locales",
     "schemas",
@@ -87,9 +88,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     args = parser.parse_args(argv)
-    if not (ROOT / "ui" / "versions" / "index.html").is_file():
-        print("ui/versions is not built: run `npm ci && npm run build` in web/", file=sys.stderr)
-        return 1
+    manifest = tomllib.loads((ROOT / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    for frame in manifest["contributes"]["ui"]:
+        if not (ROOT / frame["entry"]).is_file():
+            print(f"{frame['entry']} is missing: run `npm ci && npm run build` in web/", file=sys.stderr)
+            return 1
     print(build(args.out))
     return 0
 

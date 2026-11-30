@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError, run
+from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError, run_guest
 
 import home
 import layout
@@ -80,6 +80,7 @@ class Backend(Handler):
         kind: str,
         values: dict[str, Any],
         instance: dict[str, Any],
+        *,
         recreate_components: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """``provider.installPlan``: Node.js (unless an update keeps it, or it is the user's), npm, the marker.
@@ -149,6 +150,7 @@ class Backend(Handler):
         type_id: str,
         operation: str,
         instance: dict[str, Any],
+        *,
         values: dict[str, Any] | None = None,
     ) -> str:
         """``provider.manage.copy-user-home``: copies the user's ``~/.dsh`` into the instance's home.
@@ -179,7 +181,7 @@ class Backend(Handler):
         question the application's update check asks (`provider.checkUpdate`),
         answered for the page with the components it reports.
         """
-        if frame != "versions":
+        if frame not in ("versions", "node", "configuration"):
             raise RpcError(INVALID_PARAMS, f"no frame `{frame}`")
         options = params if isinstance(params, dict) else {}
         instance_id = str(context.get("instanceId") or "")
@@ -367,7 +369,7 @@ class Backend(Handler):
                 message += " " + notices.get("copySkipped", "{count}").format(count=skipped)
         _report(host, "ui.notify", {"message": message, "level": "error" if error else "info"})
         payload = {"instanceId": instance_id, "copied": copied, "skipped": skipped, "error": error}
-        host.emit_frame("versions", "home-copied", payload)
+        host.emit_frame("configuration", "home-copied", payload)
 
     def _node_release(self, host: Host, node_spec: str, platform: str) -> node_release.NodeRelease:
         mirror = (self._settings(host)["nodeMirror"] or node_release.DEFAULT_MIRROR).rstrip("/")
@@ -520,4 +522,4 @@ def _now() -> str:
 
 
 if __name__ == "__main__":
-    run(Backend())
+    run_guest(Backend())

@@ -15,7 +15,6 @@ known-third-party = ["hanafubuki_extension", "sd_webui_all_in_one", "sd_webui_al
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
-# The SDK and sd_webui_all_in_one come with Hanafubuki: pass them as
-# `--extra-search-path` (README, Development).
+# Pass the launcher checkout as an extra search path (README, Development).
 [tool.ty.environment]
 extra-paths = ["backend", "launcher", "scripts"]

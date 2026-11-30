@@ -50,12 +50,15 @@ class ManifestTest(unittest.TestCase):
     def test_manifest(self) -> None:
         document = manifest()
         self.assertEqual(document["id"], EXTENSION_ID)
-        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4, <0.5", "api": 1})
+        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.16, <0.5", "api": 2})
         self.assertEqual(
             document["update"],
             {"url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"},
         )
-        self.assertEqual(document["backend"], {"python": "backend/main.py", "sdWebuiAllInOne": True})
+        self.assertEqual(
+            document["backend"],
+            {"python": "backend/main.py", "requirements": "requirements.txt", "sdWebuiAllInOne": True},
+        )
         self.assertTrue((ROOT / document["backend"]["python"]).is_file())
         self.assertEqual(document["permissions"]["instances"], "own-types")
         self.assertNotIn("processes", document["permissions"])
@@ -295,6 +298,7 @@ class PackageTest(unittest.TestCase):
             "schemas/settings.json",
             "images/preview.png",
             "backend/main.py",
+            "requirements.txt",
             "launcher/launch.py",
             "launcher/start-dsh.mjs",
             "launcher/intercept.mjs",

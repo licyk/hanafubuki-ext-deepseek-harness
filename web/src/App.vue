@@ -7,8 +7,8 @@
 // comes from the backend through the frame client (`status`, `versions`,
 // `checkUpdate`, `copyHome`); no page has a network of its own.
 import { computed, onMounted, ref, watch } from "vue";
-import * as client from "hanafubuki-frame";
-import { InfoBar, RefreshButton } from "hanafubuki-ui";
+import * as client from "@hanafubuki/extension-sdk/frame";
+import { InfoBar, RefreshButton } from "@hanafubuki/extension-sdk/ui";
 
 import { useVersionPage } from "./composables/useVersionPage";
 

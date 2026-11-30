@@ -7,7 +7,7 @@
 // for — the bordered list and its 48px rows.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { ComponentPublicInstance } from "vue";
-import { EmptyState, LoadMoreSentinel, StatusBadge } from "hanafubuki-ui";
+import { EmptyState, LoadMoreSentinel, StatusBadge } from "@hanafubuki/extension-sdk/ui";
 
 import { VERSION_BATCH } from "../lib/format";
 

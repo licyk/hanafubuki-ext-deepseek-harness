@@ -5,7 +5,7 @@
 // addition — a manual check — because this page's check is the only thing
 // that re-reads the registry on demand.
 import { computed } from "vue";
-import { StatusBadge, UpdateHint } from "hanafubuki-ui";
+import { StatusBadge, UpdateHint } from "@hanafubuki/extension-sdk/ui";
 
 import { localDateTime } from "../lib/format";
 import type { UpdateCheck } from "../types";

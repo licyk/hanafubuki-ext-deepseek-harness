@@ -6,7 +6,7 @@
 // or date to head a section with, so its facts are the current and latest
 // version and how many the registry lists.
 import { computed } from "vue";
-import { BaseSwitch, LoadingState } from "hanafubuki-ui";
+import { BaseSwitch, LoadingState } from "@hanafubuki/extension-sdk/ui";
 
 import FactGrid from "../components/FactGrid.vue";
 import SectionShell from "../components/SectionShell.vue";
@@ -103,6 +103,7 @@ const blocked = computed(() => page.busy.value || running.value);
     <FactGrid :facts="facts" />
 
     <UpdateBand
+      v-if="page.status.value && page.status.value.nodeSource !== 'prefix'"
       :check="page.check.value"
       :checking="page.checking.value"
       :disabled="page.busy.value"

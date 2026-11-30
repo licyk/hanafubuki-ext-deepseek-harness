@@ -1,11 +1,4 @@
-"""The backend as the host runs it: ``backend/main.py`` over its stdin and stdout.
-
-The test is the host: it sends the protocol's frames, with each provider
-call's ``instance`` and each listed instance carrying the component map
-as Hanafubuki 0.3.31 does, and answers the backend's own calls (``host.info``, ``settings.get``,
-``download.fetch`` from the recorded fixtures, ``instances.ofType``,
-``ui.progress``, ``ui.notify``).
-"""
+"""Exercise the backend through the Kardia process transport with recorded host data."""
 
 from __future__ import annotations
 
@@ -15,12 +8,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from typing import Any, BinaryIO, cast
+from typing import Any
 
 import node_release
-from tests.support import FIXTURES, ROOT, SDK, TYPE_ID, needs_sdk
+from tests.guest_host import ExtensionGuest
+from tests.support import FIXTURES, ROOT, TYPE_ID
 
 GLOBAL_TYPE_ID = "io.github.licyk.deepseek-harness:dsh-global"
 
@@ -40,9 +35,6 @@ class FakeHost:
         platform: str = "linux",
         settings: dict | None = None,
     ) -> None:
-        from hanafubuki_extension.protocol import read_frame, write_frame
-
-        self._read, self._write = read_frame, write_frame
         self.platform = platform
         self.settings = settings or {}
         self.instance_root = instance_root
@@ -59,7 +51,6 @@ class FakeHost:
         self.emitted: list[dict[str, Any]] = []
         env = {
             **os.environ,
-            "PYTHONPATH": str(SDK),
             "HANAFUBUKI_EXTENSION_DATA": str(data_dir),
             "PYTHONDONTWRITEBYTECODE": "1",
             "HOME": str(user_home),
@@ -72,42 +63,24 @@ class FakeHost:
             cwd=ROOT,
             env=env,
         )
-        self._next = 1
+        self._emission = threading.Condition()
+        self.guest = ExtensionGuest(self.process, self._answer)
 
     def request(self, method: str, params: Any = None) -> dict[str, Any]:
-        call_id = self._next
-        self._next += 1
-        self._send({"jsonrpc": "2.0", "id": call_id, "method": method, "params": params or {}})
-        while True:
-            message = self._receive()
-            if "method" not in message:
-                assert message["id"] == call_id
-                return message
+        return self.guest.call(method, params)
 
     def wait_for_emit(self, event: str) -> dict[str, Any]:
-        """Answers the backend's calls until it emits ``event`` to a frame; its payload."""
-        while True:
-            for emitted in self.emitted:
-                if emitted["event"] == event:
-                    return emitted["payload"]
-            self._receive()
+        with self._emission:
+            assert self._emission.wait_for(lambda: any(item["event"] == event for item in self.emitted), timeout=5)
+            return next(item["payload"] for item in self.emitted if item["event"] == event)
 
-    def _receive(self) -> dict[str, Any]:
-        assert self.process.stdout is not None
-        message = self._read(cast(BinaryIO, self.process.stdout))
-        assert message is not None, "the backend closed its output"
-        if "method" in message and "id" in message:
-            self._answer(message)
-        elif message.get("method") == "ui.frame.emit":
-            self.emitted.append(message["params"])
-        return message
-
-    def _answer(self, message: dict[str, Any]) -> None:
-        method, params = message["method"], message.get("params") or {}
+    def _answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((method, params))
-        reply: dict[str, Any] = {"jsonrpc": "2.0", "id": message["id"]}
+        if method in self.refused:
+            return {"error": {"code": -32002, "message": f"{method} refused"}}
+        reply: dict[str, Any] = {}
         if method == "host.info":
-            reply["result"] = {"version": "0.3.30", "protocolVersion": 1, "locale": "zh", "platform": self.platform}
+            reply["result"] = {"version": "0.4.16", "protocolVersion": 2, "locale": "zh", "platform": self.platform}
         elif method == "settings.get":
             reply["result"] = {"values": self.settings}
         elif method == "instances.ofType":
@@ -127,25 +100,19 @@ class FakeHost:
             self.fetched.append(params["url"])
             _serve(params["url"], Path(params["destination"]))
             reply["result"] = {"path": params["destination"], "sha256": ""}
-        elif method in self.refused:
-            reply["error"] = {"code": -32002, "message": f"{method} refused"}
-        elif method in ("ui.progress", "ui.notify", "log.write"):
+        elif method == "$notify" and params["method"] == "ui.frame.emit":
+            with self._emission:
+                self.emitted.append(params["params"])
+                self._emission.notify_all()
+            reply["result"] = {}
+        elif (method == "$notify" and params["method"] == "log.write") or method in ("ui.progress", "ui.notify"):
             reply["result"] = {}
         else:
             reply["error"] = {"code": -32601, "message": f"no method {method}"}
-        self._send(reply)
+        return reply
 
-    def _send(self, message: dict[str, Any]) -> None:
-        assert self.process.stdin is not None
-        self._write(cast(BinaryIO, self.process.stdin), message)
-        self.process.stdin.flush()
-
-    def close(self) -> int:
-        answer = self.request("shutdown")
-        assert answer["result"] == {}
-        assert self.process.stdin is not None
-        self.process.stdin.close()
-        return self.process.wait(timeout=10)
+    def close(self) -> None:
+        self.guest.close()
 
 
 def _serve(url: str, destination: Path) -> None:
@@ -189,7 +156,6 @@ def fake_node(path: Path, version: str) -> Path:
     return path
 
 
-@needs_sdk
 class BackendProtocolTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp())
@@ -201,9 +167,7 @@ class BackendProtocolTest(unittest.TestCase):
         self.host = FakeHost(self.directory / "data", self.root, self.user, self.instance)
 
     def tearDown(self) -> None:
-        if self.host.process.poll() is None:
-            self.host.process.kill()
-            self.host.process.wait()
+        self.host.close()
         shutil.rmtree(self.directory, ignore_errors=True)
 
     def plan(self, kind: str, values: dict[str, Any], sent: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -216,13 +180,12 @@ class BackendProtocolTest(unittest.TestCase):
         params = {"frame": "versions", "method": "status", "params": None, "context": {"instanceId": "dsh-1"}}
         return self.host.request("ui.frame.call", params)["result"]
 
-    def test_initialize_ping_shutdown(self) -> None:
+    def test_initialize_shutdown(self) -> None:
         answer = self.host.request(
-            "initialize", {"protocolVersion": 1, "extension": {"id": "io.github.licyk.deepseek-harness"}}
+            "initialize", {"protocolVersion": 2, "extension": {"id": "io.github.licyk.deepseek-harness"}}
         )
-        self.assertEqual(answer["result"]["protocolVersion"], 1)
-        self.assertEqual(self.host.request("ping")["result"], {})
-        self.assertEqual(self.host.close(), 0)
+        self.assertEqual(answer["result"]["protocolVersion"], 2)
+        self.assertEqual(self.host.request("shutdown")["result"], {})
 
     def test_validate_spec_answers_in_the_host_locale(self) -> None:
         good = self.host.request(
@@ -393,6 +356,12 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(answer["env"], {})
         unknown = self.host.request("provider.launchPlan", {**params, "role": "api"})
         self.assertEqual(unknown["error"]["code"], -32602)
+
+    def test_all_management_frames_can_read_the_instance(self) -> None:
+        for frame in ("versions", "node", "configuration"):
+            with self.subTest(frame=frame):
+                params = {"frame": frame, "method": "status", "context": {"instanceId": "dsh-1"}}
+                self.assertEqual(self.host.request("ui.frame.call", params)["result"]["instanceId"], "dsh-1")
 
     def test_frame_status(self) -> None:
         package = self.root / "core" / "node_modules" / "@deepseek-ai" / "dsh"
@@ -588,7 +557,7 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertTrue(self.status()["canCopyHome"])
 
         self.host.running = True
-        call = {"frame": "versions", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
+        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
         refused = self.host.request("ui.frame.call", call)
         self.assertEqual(refused["error"]["code"], -32003)
         self.assertIn("停止", refused["error"]["message"])
@@ -596,6 +565,7 @@ class BackendProtocolTest(unittest.TestCase):
         self.host.running = False
         self.assertIn("notice", self.host.request("ui.frame.call", call)["result"])
         done = self.host.wait_for_emit("home-copied")
+        self.assertEqual(self.host.emitted[-1]["frame"], "configuration")
         self.assertEqual(done, {"instanceId": "dsh-1", "copied": 2, "skipped": 0, "error": None})
         self.assertEqual((self.root / "dsh-home" / "profiles" / "default" / "credentials.json").read_text(), "login")
         self.assertEqual((self.root / "dsh-home" / "settings.json").read_text(), "instance's")
@@ -609,7 +579,7 @@ class BackendProtocolTest(unittest.TestCase):
         (self.user / ".dsh").mkdir()
         (self.user / ".dsh" / "a").write_text("a")
         self.host.refused = {"ui.progress", "ui.notify"}
-        call = {"frame": "versions", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
+        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
         self.assertIn("notice", self.host.request("ui.frame.call", call)["result"])
         self.assertEqual(self.host.wait_for_emit("home-copied")["copied"], 1)
         self.assertEqual((self.root / "dsh-home" / "a").read_text(), "a")
@@ -625,7 +595,6 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(unknown["error"]["code"], -32602)
 
 
-@needs_sdk
 @NO_SHELL_NODE
 class GlobalPrefixTest(unittest.TestCase):
     """An instance discovery attached from a Unix Node.js prefix where dsh was installed with ``npm -g``."""
@@ -642,9 +611,7 @@ class GlobalPrefixTest(unittest.TestCase):
         self.host = FakeHost(self.directory / "data", self.prefix, self.directory, self.instance)
 
     def tearDown(self) -> None:
-        if self.host.process.poll() is None:
-            self.host.process.kill()
-            self.host.process.wait()
+        self.host.close()
         shutil.rmtree(self.directory, ignore_errors=True)
 
     def plan(self, kind: str, values: dict[str, Any]) -> list[dict[str, Any]]:
@@ -691,7 +658,7 @@ class GlobalPrefixTest(unittest.TestCase):
         (self.directory / ".dsh").mkdir()
         params = {"type": GLOBAL_TYPE_ID, "operation": "copy-user-home", "instance": self.instance}
         self.assertEqual(self.host.request("provider.manage.copy-user-home", params)["error"]["code"], -32602)
-        call = {"frame": "versions", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
+        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
         self.assertEqual(self.host.request("ui.frame.call", call)["error"]["code"], -32602)
 
     def test_frame_status(self) -> None:

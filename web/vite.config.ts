@@ -12,8 +12,8 @@ import { defineConfig } from "vite";
 // share the host's one runtime, so every page imports the same
 // `__hanafubuki/vue.js`.
 const HOST_MODULES: Record<string, string> = {
-  "hanafubuki-frame": "../../__hanafubuki/frame.js",
-  "hanafubuki-ui": "../../__hanafubuki/ui.js",
+  "@hanafubuki/extension-sdk/frame": "../../__hanafubuki/frame.js",
+  "@hanafubuki/extension-sdk/ui": "../../__hanafubuki/ui.js",
   vue: "../../__hanafubuki/vue.js",
 };
 

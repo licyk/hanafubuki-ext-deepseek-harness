@@ -5,7 +5,7 @@
 // maintenance panel's install form owns changing it, and a switch of dsh from
 // the versions page keeps whatever that form recorded.
 import { computed } from "vue";
-import { InfoBar, StatusBadge } from "hanafubuki-ui";
+import { InfoBar, StatusBadge } from "@hanafubuki/extension-sdk/ui";
 
 import FactGrid from "../components/FactGrid.vue";
 import SectionShell from "../components/SectionShell.vue";
