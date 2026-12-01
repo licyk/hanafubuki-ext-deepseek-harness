@@ -149,13 +149,11 @@ const blocked = computed(() => page.busy.value || running.value);
 }
 
 /*
- * The one bounded, scrolling box. Its height is the window's, less the pinned
- * part above it and the page's own padding, so the list fills the instance's
- * management panel and shrinks with the window; `--frame-window-height` is the
- * browser's usable height, not the frame's (see `useWindowHeight`).
+ * The one bounded, scrolling box (see `style.css`): a fixed slice of rows in a
+ * section, or the box's own height where the host fills the page.
  */
 .section :deep(.manage-scroll-region) {
-  height: clamp(200px, calc(var(--frame-window-height) - 90px), 900px);
+  height: var(--frame-list-height);
   min-height: 0;
   flex: 0 0 auto;
 }

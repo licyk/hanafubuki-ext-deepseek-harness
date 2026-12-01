@@ -18,15 +18,50 @@ body {
 }
 
 /*
- * The one measurement a page may scale to. Every unit of the page's own height
- * (`%`, `vh`, `svh`) is a unit of the frame, and the frame is the height the
- * page reports — so those climb with each other and never settle (see above).
- * The display is not the frame: `useWindowHeight` sets this to the browser's
- * usable height, which the frame cannot move, and keeps it current.
+ * The root is the page, and a section's page is as tall as its content: the
+ * host scrolls that (`data-hf-scrolls="true"`, the kit's own rule), and the
+ * client reports *the root's* height, so a root held at the frame's height
+ * would report that number back forever. The kit gives `:root[data-hf-host]`
+ * `height: 100%` for the places that do fill their box; a section overrides it
+ * here, at the same specificity-plus-attribute it sets, so the rule that wins
+ * is this one for a section and the kit's for everything else.
+ */
+:root[data-hf-host][data-hf-scrolls="true"] {
+  height: auto;
+  min-height: 100%;
+}
+
+/*
+ * How tall this page's one scrolling list is.
  *
- * The fallback is a constant, never a unit of the frame: a stale or missing
- * measurement must not start the climb again.
+ * A management section reports its own height and the host scrolls it
+ * (`layout().height` is `null` there, `data-hf-scrolls="true"` on the root),
+ * so the page cannot know the panel's height and must not guess it from its own
+ * (see above). The list is therefore a fixed slice of rows: the page is the
+ * pinned part plus that slice, the host scrolls the body if the window is
+ * shorter than the two, and the list scrolls inside itself either way. A page
+ * the host fills instead (`data-hf-scrolls="false"`, e.g. a `pages` frame)
+ * overrides this with its box's height.
  */
 :root {
-  --frame-window-height: 720px;
+  --frame-list-height: 420px;
+}
+
+/*
+ * Where the host fills the page instead — a `pages` frame, a dialog, a window
+ * (`layout().height` is a number there, `data-hf-scrolls="false"` on the root)
+ * — the kit already gives the root and body the box's height, so the page is a
+ * column and its list takes what the pinned part leaves rather than a slice.
+ */
+:root[data-hf-scrolls="false"] .page {
+  height: 100%;
+}
+
+:root[data-hf-scrolls="false"] .section {
+  flex: 1 1 auto;
+}
+
+:root[data-hf-scrolls="false"] .manage-scroll-region {
+  height: auto;
+  flex: 1 1 auto;
 }

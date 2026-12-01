@@ -85,9 +85,9 @@ const movement = computed(() => {
   min-height: 0;
 }
 
-/* The one region, sized from the window rather than the frame. */
+/* The one region (see `style.css`). */
 .section :deep(.manage-scroll-region) {
-  height: clamp(240px, calc(var(--frame-window-height) - 120px), 900px);
+  height: var(--frame-list-height);
   min-height: 0;
   flex: 0 0 auto;
 }

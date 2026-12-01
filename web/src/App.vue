@@ -11,7 +11,7 @@ import * as client from "@hanafubuki/extension-sdk/frame";
 import { InfoBar, RefreshButton } from "@hanafubuki/extension-sdk/ui";
 
 import { useVersionPage } from "./composables/useVersionPage";
-import { useWindowHeight } from "./composables/useWindowHeight";
+import { useFrameBox } from "./composables/useFrameBox";
 
 const props = defineProps<{
   /** What this frame lists besides the status; the refresh reads only that. */
@@ -19,8 +19,14 @@ const props = defineProps<{
 }>();
 
 const page = useVersionPage();
-// The one window measurement the page may scale its list to (see the module).
-useWindowHeight();
+// The box the host gave this page: its width, and who scrolls it (see module).
+const box = useFrameBox();
+/**
+ * The width tier the box is at least as wide as (`compact`, `medium`, `wide`).
+ * The client stamps the same value on the root's `data-hf-density`, which the
+ * UI kit reads; this keeps it at hand for the sections that lay out by it.
+ */
+const density = computed(() => box.value?.density ?? "compact");
 
 /** The bar's text and severity, kept while it collapses so it leaves with what it showed. */
 const bar = ref<{ text: string; severity: "info" | "error" }>({ text: "", severity: "info" });
@@ -50,7 +56,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page" :data-density="density">
     <header class="page__head">
       <span class="page__spacer" aria-hidden="true" />
       <RefreshButton

@@ -68,9 +68,9 @@ const blocked = computed(() => page.busy.value || page.status.value?.running ===
   min-height: 0;
 }
 
-/* One bounded, scrolling box, sized from the window rather than the frame. */
+/* One bounded, scrolling box (see `style.css`). */
 .section :deep(.manage-scroll-region) {
-  height: clamp(240px, calc(var(--frame-window-height) - 180px), 900px);
+  height: var(--frame-list-height);
   min-height: 0;
   flex: 0 0 auto;
 }
