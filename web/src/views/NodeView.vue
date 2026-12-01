@@ -81,15 +81,15 @@ const movement = computed(() => {
 <style scoped>
 .section {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
-/* The one region (see `style.css`). */
+/* The content region takes the page's height; its own content scrolls if long. */
 .section :deep(.manage-scroll-region) {
-  height: var(--frame-list-height);
   min-height: 0;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
 }
 
 .stack {

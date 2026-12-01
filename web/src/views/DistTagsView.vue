@@ -3,19 +3,16 @@
 // name instead of a version, so it is managed where versions are — the same
 // list, in the same one scrolling region — but on a section of its own, so a
 // registry's version list is not buried under its tags.
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import {
   LoadingState,
-  ScrollRegion,
   VersionEntryList,
   type VersionListEntry,
 } from "@hanafubuki/extension-sdk/ui";
 
-import { publishedDate } from "../lib/format";
 import { useVersionPage } from "../composables/useVersionPage";
 
 const page = useVersionPage();
-const scrollRoot = ref<InstanceType<typeof ScrollRegion> | null>(null);
 
 /**
  * One row per tag, naming the version it resolves to now. A tag whose version
@@ -46,33 +43,26 @@ const blocked = computed(() => page.busy.value || page.status.value?.running ===
       </div>
     </div>
 
-    <ScrollRegion ref="scrollRoot" bordered>
-      <LoadingState v-if="!page.distTags.value" :text="page.t('loading')" />
-      <VersionEntryList
-        v-else
-        :entries="rows"
-        :source-key="`tags:${page.status.value?.instanceId ?? ''}`"
-        :busy="blocked"
-        :empty-text="page.t('noDistTags')"
-        @activate="page.switchTo($event)"
-      />
-    </ScrollRegion>
+    <LoadingState v-if="!page.distTags.value" :text="page.t('loading')" />
+    <VersionEntryList
+      v-else
+      :entries="rows"
+      :source-key="`tags:${page.status.value?.instanceId ?? ''}`"
+      :busy="blocked"
+      fill
+      :empty-text="page.t('noDistTags')"
+      @activate="page.switchTo($event)"
+    />
   </section>
 </template>
 
 <style scoped>
 .section {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
-}
-
-/* One bounded, scrolling box (see `style.css`). */
-.section :deep(.manage-scroll-region) {
-  height: var(--frame-list-height);
-  min-height: 0;
-  flex: 0 0 auto;
 }
 
 .pinned {

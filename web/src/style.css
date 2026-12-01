@@ -32,26 +32,15 @@ body {
 }
 
 /*
- * How tall this page's one scrolling list is.
- *
- * A management section reports its own height and the host scrolls it
- * (`layout().height` is `null` there, `data-hf-scrolls="true"` on the root),
- * so the page cannot know the panel's height and must not guess it from its own
- * (see above). The list is therefore a fixed slice of rows: the page is the
- * pinned part plus that slice, the host scrolls the body if the window is
- * shorter than the two, and the list scrolls inside itself either way. A page
- * the host fills instead (`data-hf-scrolls="false"`, e.g. a `pages` frame)
- * overrides this with its box's height.
- */
-:root {
-  --frame-list-height: 420px;
-}
-
-/*
- * Where the host fills the page instead — a `pages` frame, a dialog, a window
+ * Where the host fills the page — a `pages` frame, a dialog, a window
  * (`layout().height` is a number there, `data-hf-scrolls="false"` on the root)
  * — the kit already gives the root and body the box's height, so the page is a
- * column and its list takes what the pinned part leaves rather than a slice.
+ * column and its list takes what the pinned part leaves.
+ *
+ * A section is the other case: `layout().height` is `null`, its body is its
+ * content's height, and the host scrolls it. The page is therefore as tall as
+ * what it shows, and the list is bounded by its own height rather than by a
+ * share of a box it cannot measure.
  */
 :root[data-hf-scrolls="false"] .page {
   height: 100%;
@@ -60,8 +49,22 @@ body {
 :root[data-hf-scrolls="false"] .section {
   flex: 1 1 auto;
 }
-
-:root[data-hf-scrolls="false"] .manage-scroll-region {
-  height: auto;
-  flex: 1 1 auto;
+/*
+ * How many rows this page's one list shows before it scrolls, by the width
+ * tier the host reports (`data-hf-density`, from `layout().density`). A wider
+ * panel has room for more, so the page uses the one part of its box the host
+ * does tell it.
+ *
+ * The height itself cannot be a share of the panel: a section reports its own
+ * height, so `vh` here is that report coming back and the list shrinks until it
+ * agrees with itself (measured: a 50vh list settled at 269px in a 760px
+ * window). Rows are the honest bound.
+ */
+:root {
+  --frame-list-rows: 8;
 }
+
+:root[data-hf-density="wide"] {
+  --frame-list-rows: 12;
+}
+

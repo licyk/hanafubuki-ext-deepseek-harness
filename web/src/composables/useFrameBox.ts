@@ -1,18 +1,21 @@
 /**
- * The box the host gave this page, from the frame client's `layout`.
+ * The box the host gave this page, and the window it is shown in.
  *
  * A frame cannot measure its own place: the host sizes the iframe to the height
- * the page reports, so `innerHeight` — and every `vh` — is that report coming
- * back, and a page that scales to it climbs with each answer. The host now says
- * the box outright (`layout()` / `onLayout`, protocol 1's `layout` message):
- * `width` and `height` in CSS pixels, `height` `null` where the page reports
- * its own, `scrolls` for who scrolls it, and `density` for its width tier.
+ * the page reports, so `innerHeight`, `visualViewport.height` and every `vh` are
+ * that report coming back — measured here, a 300px iframe says 300 and a 500px
+ * one says 500 — and a page that scales to them climbs with each answer instead
+ * of settling. `layout()` says the box outright, and for a management section
+ * it says the one thing that matters: `height` is `null`, because the host's
+ * scrolling body is exactly as tall as the page. A section therefore cannot
+ * know its panel's height at all.
  *
- * A management section is one of the `height: null` places: the host's
- * scrolling body is exactly as tall as the page, so the page is as tall as its
- * content and cannot know the panel's height. That is why a section here caps
- * its list rather than filling a box — the width, which the host does give, is
- * what these pages lay themselves out by.
+ * What it can know is the window it is running in, which the frame cannot move:
+ * `screen.availHeight` is the same whatever the iframe is (300px or 500px both
+ * report 600 here), so it is the one measurement a page may scale itself to.
+ * `useWindowHeight` keeps it in `--frame-window-height`, and the pages size
+ * their one list from it — the list fills the panel at a normal window size and
+ * shrinks with a small one, instead of a fixed slice of rows.
  */
 
 import { readonly, ref } from "vue";

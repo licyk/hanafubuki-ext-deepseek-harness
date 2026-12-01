@@ -3,12 +3,11 @@
 // check, and every published version as its own switchable row. This is the
 // application's version management applied to a package npm publishes: its
 // `VersionEntryList` draws the rows, in the one region this section scrolls.
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import {
   BaseSwitch,
   DescriptionList,
   LoadingState,
-  ScrollRegion,
   VersionEntryList,
   type VersionListEntry,
 } from "@hanafubuki/extension-sdk/ui";
@@ -18,7 +17,6 @@ import { isPrerelease } from "../lib/format";
 import { useVersionPage } from "../composables/useVersionPage";
 
 const page = useVersionPage();
-const scrollRoot = ref<InstanceType<typeof ScrollRegion> | null>(null);
 
 const showPrereleases = defineModel<boolean>("showPrereleases", { default: true });
 
@@ -120,42 +118,32 @@ const blocked = computed(() => page.busy.value || running.value);
       </div>
     </div>
 
-    <!-- The one region that scrolls: the section's list, at the height left over. -->
-    <ScrollRegion ref="scrollRoot" bordered>
-      <LoadingState v-if="!page.versions.value" :text="page.t('loading')" />
-      <VersionEntryList
-        v-else
-        :entries="rows"
-        :source-key="`${page.status.value?.instanceId ?? ''}:${showPrereleases}`"
-        :busy="blocked"
-        :empty-text="page.t('noVersions')"
-        @activate="page.switchTo($event)"
-      />
-    </ScrollRegion>
+    <!--
+      The list is the scrolling region itself (`fill`), as the application's
+      version panel does it: no second box around a list that already has its
+      own border, and the one region under the pinned part takes what is left.
+    -->
+    <LoadingState v-if="!page.versions.value" :text="page.t('loading')" />
+    <VersionEntryList
+      v-else
+      :entries="rows"
+      :source-key="`${page.status.value?.instanceId ?? ''}:${showPrereleases}`"
+      :busy="blocked"
+      fill
+      :empty-text="page.t('noVersions')"
+      @activate="page.switchTo($event)"
+    />
   </section>
 </template>
 
 <style scoped>
-/*
- * The page's height is its content's (the host sizes the frame to that), so
- * the list's region cannot take "whatever is left": it is bounded instead, and
- * scrolls inside that bound while the page around it stays put.
- */
 .section {
   display: flex;
+  /* The page's height, so the list under the pinned part takes the rest. */
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
-}
-
-/*
- * The one bounded, scrolling box (see `style.css`): a fixed slice of rows in a
- * section, or the box's own height where the host fills the page.
- */
-.section :deep(.manage-scroll-region) {
-  height: var(--frame-list-height);
-  min-height: 0;
-  flex: 0 0 auto;
 }
 
 .pinned {
@@ -164,6 +152,17 @@ const blocked = computed(() => page.busy.value || running.value);
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/*
+ * The list is the section's one region. Where the host fills the page it takes
+ * what the pinned part leaves (`fill`). Where the page reports its own height —
+ * a section — it is bounded in rows rather than in a share of a box the page
+ * cannot measure: `vh` here is the frame's own height, which is this page's
+ * reported height, so a `vh` ceiling shrinks until it agrees with itself.
+ */
+.section :deep(.version-list) {
+  max-height: calc(var(--frame-list-rows) * 48px);
 }
 
 .toolbar {
