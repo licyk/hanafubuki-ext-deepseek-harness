@@ -7,7 +7,7 @@ by default), the files at the archive's root, as Hanafubuki installs it from
 Settings > Extensions, and ``<out>/latest.json`` beside it: the update source
 the manifest's ``[update] url`` names, one entry for every system, whose
 ``download_url`` is the archive as the release ``v<version>`` publishes it.
-Build the management frames first (``npm run build`` in ``web/``): the archive holds
+Build the management frames first (``bun run build`` in ``web/``): the archive holds
 all three pages under ``ui/``.
 """
 
@@ -57,6 +57,10 @@ def package_files(root: Path = ROOT) -> list[Path]:
 def build(out: Path, root: Path = ROOT) -> Path:
     """Writes the archive and its ``latest.json`` into ``out`` and returns the archive's path."""
     manifest = tomllib.loads((root / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    for entry in manifest["contributes"]["ui"]:
+        source = entry.get("entry") or entry["source"]
+        if not (root / source).is_file():
+            raise FileNotFoundError(f"{source} is missing. Build the management pages before packaging.")
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"{manifest['id']}-{manifest['version']}.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
@@ -88,11 +92,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     args = parser.parse_args(argv)
-    manifest = tomllib.loads((ROOT / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
-    for frame in manifest["contributes"]["ui"]:
-        if not (ROOT / frame["entry"]).is_file():
-            print(f"{frame['entry']} is missing: run `npm ci && npm run build` in web/", file=sys.stderr)
-            return 1
     print(build(args.out))
     return 0
 

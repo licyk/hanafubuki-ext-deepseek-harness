@@ -305,6 +305,9 @@ class PackageTest(unittest.TestCase):
             "launcher/start-dsh.mjs",
             "launcher/intercept.mjs",
             "launcher/open-stub.mjs",
+            "ui/overview.json",
+            "ui/node/index.html",
+            "ui/configuration/index.html",
             "ui/versions/index.html",
             "ui/versions/index.js",
         ):
