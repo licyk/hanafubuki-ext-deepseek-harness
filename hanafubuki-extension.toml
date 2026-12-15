@@ -7,7 +7,7 @@ license = "MIT"
 description = { en = "Run DeepSeek Harness with a managed or external Node.js, switch stable and preview releases, and control each instance's configuration.", zh = "使用托管或外部 Node.js 运行 DeepSeek Harness，切换正式版和预览版，管理各实例的配置目录。" }
 
 [engines]
-hanafubuki = ">=0.4.51, <0.5"
+hanafubuki = ">=0.4.53, <0.5"
 api = 2
 
 # Each release publishes `latest.json` beside its package (scripts/package.py).

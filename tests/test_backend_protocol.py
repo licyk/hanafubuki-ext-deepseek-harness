@@ -77,7 +77,7 @@ class FakeHost:
             return {"error": {"code": -32002, "message": f"{method} refused"}}
         reply: dict[str, Any] = {}
         if method == "host.info":
-            reply["result"] = {"version": "0.4.51", "protocolVersion": 2, "locale": "zh", "platform": self.platform}
+            reply["result"] = {"version": "0.4.53", "protocolVersion": 2, "locale": "zh", "platform": self.platform}
         elif method == "settings.get":
             reply["result"] = {"values": self.settings}
         elif method == "instances.ofType":
