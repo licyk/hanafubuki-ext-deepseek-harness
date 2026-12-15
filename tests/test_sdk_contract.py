@@ -10,7 +10,7 @@ from tests.support import ROOT
 
 WEB_SRC = ROOT / "web" / "src"
 # What the page asks the backend's strings for, as `page.t("key")`.
-PAGE_KEY = re.compile(r'\bpage\.t\(\s*"([A-Za-z0-9_]+)"')
+PAGE_KEY = re.compile(r"""\bpage\.t\(\s*['"]([A-Za-z0-9_]+)['"]""")
 
 
 class PageStringsTest(unittest.TestCase):

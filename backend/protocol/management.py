@@ -16,7 +16,7 @@ from npm.releases import Catalog
 from npm.semver import parse
 from protocol import choices
 from protocol.context import TYPE_ID, Context, components
-from shared.locale import page_strings
+from shared.locale import locale_strings
 
 
 def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
@@ -53,7 +53,6 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
         "requested": pin if not pin or parse(pin) else None,
         "legacySelector": bool(pin and not parse(pin)),
         "locale": ctx.locale,
-        "strings": {name: page_strings(name) for name in ("en", "zh")},
     }
 
 
@@ -122,3 +121,27 @@ def copy_plan(ctx: Context, instance_id: str) -> dict[str, Any]:
         ],
         "notice": ctx.message("copyResult"),
     }
+
+
+def overview(ctx: Context, instance_id: str) -> dict[str, Any]:
+    found = ctx.instance(instance_id)
+    parts = components(found)
+    shape = ctx.layout(found["type"], parts)
+    pkg = installed(shape.path(shape.dsh_prefix, parts) / layout.PACKAGE_JSON)
+    node = node_version(shape.path(shape.node, parts))
+    strings = locale_strings(ctx.locale)["frame"]
+    source = "prefix" if shape.global_prefix else "own" if parts.node.external else "managed"
+    rows = [
+        {"label": "dsh", "value": pkg.version.text if pkg else strings["missing"]},
+        {"label": "Node.js", "value": node or strings["unknown"]},
+        {"label": strings["source"], "value": strings[source]},
+    ]
+    cached = ctx.sources.packages(cached=True)
+    if cached:
+        rows.append(
+            {
+                "label": strings["latest"],
+                "value": cached.stable.version.text if cached.stable else strings["noStableShort"],
+            }
+        )
+    return {"rows": rows}

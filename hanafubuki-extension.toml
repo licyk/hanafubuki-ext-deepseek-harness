@@ -4,7 +4,7 @@ name = { en = "DeepSeek Harness", zh = "DeepSeek Harness" }
 version = "0.6.0"
 publisher = "licyk"
 license = "MIT"
-description = { en = "Installs DeepSeek Harness (dsh) on a Node.js of its own or yours, isolated from your npm configuration and ~/.dsh, opens its web UI in Hanafubuki, and manages its npm versions.", zh = "在独立的或你自己的 Node.js 上安装 DeepSeek Harness（dsh），与你的 npm 配置和 ~/.dsh 隔离，在 Hanafubuki 中打开它的网页界面，并管理它的 npm 版本。" }
+description = { en = "Run DeepSeek Harness with a managed or external Node.js, switch stable and preview releases, and control each instance's configuration.", zh = "使用托管或外部 Node.js 运行 DeepSeek Harness，切换正式版和预览版，管理各实例的配置目录。" }
 
 [engines]
 hanafubuki = ">=0.4.51, <0.5"
@@ -30,8 +30,50 @@ network = ["nodejs.org", "unofficial-builds.nodejs.org", "registry.npmjs.org", "
 instanceTypes = "types/*.toml"
 settings = "schemas/settings.json"
 locales = "locales/{locale}.json"
-ui = [
-  { slot = "management.sections", kind = "frame", entry = "ui/versions/index.html", id = "versions", title = { en = "DeepSeek Harness versions", zh = "DeepSeek Harness 版本" } },
-  { slot = "management.sections", kind = "frame", entry = "ui/node/index.html", id = "node", title = { en = "Node.js", zh = "Node.js" } },
-  { slot = "management.sections", kind = "frame", entry = "ui/configuration/index.html", id = "configuration", title = { en = "DeepSeek Harness configuration", zh = "DeepSeek Harness 配置" } },
-]
+
+[[contributes.ui]]
+slot = "management.overview"
+kind = "schema"
+source = "ui/overview.json"
+types = ["dsh", "dsh-global"]
+requiresBackend = "placeholder"
+
+[[contributes.ui]]
+slot = "management.sections"
+kind = "frame"
+types = ["dsh", "dsh-global"]
+id = "versions"
+entry = "ui/versions/index.html"
+title = { en = "Versions", zh = "版本" }
+icon = { lucide = "history" }
+group = "basics"
+order = 30
+updates = "kernel"
+requiresBackend = "placeholder"
+management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+
+[[contributes.ui]]
+slot = "management.sections"
+kind = "frame"
+types = ["dsh", "dsh-global"]
+id = "node"
+entry = "ui/node/index.html"
+title = { en = "Node.js", zh = "Node.js" }
+icon = { lucide = "box" }
+group = "runtime"
+order = 30
+requiresBackend = "placeholder"
+management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+
+[[contributes.ui]]
+slot = "management.sections"
+kind = "frame"
+types = ["dsh", "dsh-global"]
+id = "configuration"
+entry = "ui/configuration/index.html"
+title = { en = "Configuration", zh = "配置" }
+icon = { lucide = "settings-2" }
+group = "runtime"
+order = 40
+requiresBackend = "placeholder"
+management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }

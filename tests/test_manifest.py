@@ -72,7 +72,7 @@ class ManifestTest(unittest.TestCase):
         for name in ("en", "zh"):
             self.assertTrue((ROOT / contributes["locales"].replace("{locale}", name)).is_file())
         for entry in contributes["ui"]:
-            self.assertTrue((ROOT / entry["entry"]).is_file(), entry)
+            self.assertTrue((ROOT / (entry.get("entry") or entry["source"])).is_file(), entry)
         for name in ("dsh", "dsh-global"):
             self.assertTrue((ROOT / descriptor(name)["preview"]).is_file())
         for script in ("launch.py", "start-dsh.mjs", "intercept.mjs", "open-stub.mjs"):
@@ -238,18 +238,6 @@ class StringsTest(unittest.TestCase):
         self.assertTrue(used)
         for name in ("en", "zh"):
             self.assertEqual(used - set(locale(name)), set(), name)
-
-    def test_frame_keys_cover_the_page(self) -> None:
-        source = (ROOT / "web" / "src" / "App.vue").read_text(encoding="utf-8")
-        # Both shapes the page asks with: a literal key, and `component_${name}`
-        # for each component an update check reports.
-        used = set(re.findall(r"""\bt\(\s*["']([A-Za-z_]+)["']""", source))
-        for prefix in re.findall(r"""\bt\(`([A-Za-z_]+)\$\{""", source):
-            used.update(f"{prefix}{name}" for name in ("core", "node"))
-        for name in ("en", "zh"):
-            defined = {key.removeprefix("frame.") for key in locale(name) if key.startswith("frame.")}
-            with self.subTest(locale=name):
-                self.assertEqual(used - defined, set())
 
 
 class LayoutTest(unittest.TestCase):

@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit && bun scripts/build-pages.ts",
-    "typecheck": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit"
+    "typecheck": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit",
+    "test": "bun test tests"
   },
   "devDependencies": {
-    "@hanafubuki/extension-sdk": "0.4.16",
+    "@hanafubuki/extension-sdk": "0.4.51",
     "@vitejs/plugin-vue": "^6.0.0",
     "@types/node": "^22.0.0",
     "typescript": "~5.9.0",

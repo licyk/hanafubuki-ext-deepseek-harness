@@ -10,7 +10,7 @@
  * type check first and then this.
  */
 
-import { PAGES } from "../src/pages";
+import { PAGES } from "../src/app/pages";
 
 const web = `${import.meta.dir}/..`;
 const ENTRY = `${web}/index.html`;
@@ -23,11 +23,14 @@ const source = await Bun.file(ENTRY).text();
 
 for (const page of PAGES) {
   await Bun.write(ENTRY, source.replace("%PAGE%", page));
-  const build = Bun.spawnSync([process.execPath, VITE, "build", "--mode", page], {
-    cwd: web,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  const build = Bun.spawnSync(
+    [process.execPath, VITE, "build", "--mode", page],
+    {
+      cwd: web,
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  );
   if (build.exitCode !== 0) {
     await Bun.write(ENTRY, source);
     process.exit(build.exitCode ?? 1);

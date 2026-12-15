@@ -178,6 +178,13 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(answer["result"]["protocolVersion"], 2)
         self.assertEqual(self.host.request("shutdown")["result"], {})
 
+    def test_overview_uses_installed_versions_without_fetching(self) -> None:
+        self.install_dsh("0.4.0-rc.1")
+        params = {"panel": "overview", "block": "runtime", "context": {"instanceId": "dsh-1"}}
+        answer = self.host.request("ui.panel.query", params)
+        self.assertIn({"label": "dsh", "value": "0.4.0-rc.1"}, answer["result"]["rows"])
+        self.assertFalse(self.host.fetched)
+
     def test_launch_plan(self) -> None:
         params = {"type": TYPE_ID, "role": "web", "port": 4000, "values": {}, "instance": self.instance}
         answer = self.host.request("provider.launchPlan", params)["result"]

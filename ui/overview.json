@@ -1,0 +1,23 @@
+{
+  "id": "overview",
+  "title": {
+    "kind": "literal",
+    "text": {
+      "en": "DeepSeek Harness",
+      "zh": "DeepSeek Harness"
+    }
+  },
+  "blocks": [
+    {
+      "id": "runtime",
+      "kind": "info",
+      "title": {
+        "kind": "literal",
+        "text": {
+          "en": "Runtime",
+          "zh": "运行环境"
+        }
+      }
+    }
+  ]
+}

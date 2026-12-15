@@ -17,9 +17,7 @@ const HOST_MODULES: Record<string, string> = {
   vue: "../../__hanafubuki/vue.js",
 };
 
-/** The management sections, one frame page each: its entry, and where it goes. */
-export const PAGES = ["versions", "node", "configuration"] as const;
-export type PageId = (typeof PAGES)[number];
+import { PAGES, type PageId } from "./src/app/pages";
 
 /**
  * One page per build, `--mode <page>`: the entry HTML's `data-page` names it,

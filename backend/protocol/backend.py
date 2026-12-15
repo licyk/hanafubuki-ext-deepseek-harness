@@ -90,6 +90,11 @@ class Backend(Handler):
             raise RpcError(INVALID_PARAMS, f"No update check for {type_id}")
         return management.check(self.context(host), instance)
 
+    def panel_query(self, host: Host, panel: str, block: str, context: dict[str, Any]) -> dict[str, Any]:
+        if (panel, block) != ("overview", "runtime"):
+            raise RpcError(INVALID_PARAMS, "Unknown overview block")
+        return management.overview(self.context(host), context["instanceId"])
+
     def frame_call(self, host: Host, frame: str, method: str, params: Any, context: dict[str, Any]) -> Any:
         try:
             return management.query(
