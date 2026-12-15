@@ -1,86 +1,69 @@
-"""Documents the backend reads from the network, cached in its data directory.
-
-A fetch goes through the host's ``download.fetch``, so the application's
-proxy applies and the manifest's ``network`` list is what it may reach. A
-mirror the user set on another host is refused there; that one is read
-directly with urllib. A cached copy younger than its age bound is used as
-it is, and an older one when the network fails, so a plan still answers
-offline once it was made online.
-"""
+"""Small source-specific caches. Only a user-selected, unlisted mirror uses system networking."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 import time
+import tomllib
 import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
-from hanafubuki_extension import PERMISSION_DENIED, REQUEST_FAILED, RpcError
+from hanafubuki_extension import REQUEST_FAILED, RpcError
 
-FETCH_TIMEOUT = 15.0
+with (Path(__file__).resolve().parents[2] / "hanafubuki-extension.toml").open("rb") as manifest:
+    HOST_NETWORK = frozenset(tomllib.load(manifest)["permissions"]["network"])
 
 
 class HostCalls(Protocol):
-    """What ``Remote`` asks of the application: ``Host.call``."""
-
-    def call(self, method: str, params: Any = None) -> Any:
-        """Calls a host method and waits for its answer."""
-        ...
+    def call(self, method: str, params: Any = None) -> Any: ...
 
 
 class Remote:
-    """Fetches and caches documents under ``<data>/cache``."""
+    def __init__(self, data_dir: Path) -> None:
+        self.cache = data_dir / "cache"
+        self.locks = {source: threading.Lock() for source in ("registry", "index", "checksum")}
 
-    def __init__(self, host: HostCalls, data_dir: Path) -> None:
-        """Builds the fetcher.
+    def path(self, source: str, url: str) -> Path:
+        return self.cache / f"{source}-{hashlib.sha256(url.encode()).hexdigest()[:24]}"
 
-        Args:
-            host: The application, for ``download.fetch``.
-            data_dir: The extension's data directory.
-        """
-        self._host = host
-        self._cache = data_dir / "cache"
+    def read(
+        self,
+        host: HostCalls,
+        source: str,
+        url: str,
+        max_age: float | None,
+        *,
+        refresh: bool = False,
+        custom: bool = False,
+    ) -> Any:
+        def decode(file: Path) -> Any:
+            text = file.read_text(encoding="utf-8")
+            return text if source == "checksum" else json.loads(text)
 
-    def text(self, url: str, name: str, max_age: float | None = None) -> str:
-        """The document at ``url``, as cached under ``name``.
-
-        Args:
-            url: Where it is.
-            name: Its file name in the cache.
-            max_age: How old a cached copy may be, in seconds; ``None`` keeps it for good.
-
-        Returns:
-            Its text.
-
-        Raises:
-            RpcError: It could not be fetched and nothing is cached.
-        """
-        path = self._cache / name
-        if path.is_file() and (max_age is None or time.time() - path.stat().st_mtime < max_age):
-            return path.read_text(encoding="utf-8")
-        try:
-            self._fetch(url, path)
-        except (RpcError, OSError) as error:
-            if path.is_file():
-                return path.read_text(encoding="utf-8")
-            if isinstance(error, RpcError):
-                raise
-            raise RpcError(REQUEST_FAILED, f"fetch {url}: {error}") from error
-        return path.read_text(encoding="utf-8")
-
-    def json(self, url: str, name: str, max_age: float | None = None) -> Any:
-        """The JSON document at ``url`` (see ``text``)."""
-        return json.loads(self.text(url, name, max_age))
-
-    def _fetch(self, url: str, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            self._host.call("download.fetch", {"url": url, "destination": str(path)})
-        except RpcError as error:
-            if error.code != PERMISSION_DENIED:
-                raise
-            partial = path.with_name(path.name + ".part")
-            with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT) as response:
-                partial.write_bytes(response.read())
-            partial.replace(path)
+        path = self.path(source, url)
+        with self.locks[source]:
+            if not refresh and path.is_file() and (max_age is None or time.time() - path.stat().st_mtime < max_age):
+                return decode(path)
+            partial = path.with_suffix(".part")
+            try:
+                self.cache.mkdir(parents=True, exist_ok=True)
+                if custom and urlsplit(url).hostname not in HOST_NETWORK:
+                    with urllib.request.urlopen(url, timeout=15) as response:
+                        partial.write_bytes(response.read())
+                else:
+                    host.call("download.fetch", {"url": url, "destination": str(partial)})
+                value = decode(partial)
+                partial.replace(path)
+                return value
+            except (RpcError, OSError, ValueError) as error:
+                if not refresh and path.is_file():
+                    return decode(path)
+                if isinstance(error, RpcError):
+                    raise
+                raise RpcError(REQUEST_FAILED, f"Cannot load {source}: {error}") from error
+            finally:
+                partial.unlink(missing_ok=True)

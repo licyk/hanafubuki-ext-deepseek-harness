@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 from typing import Any
@@ -48,7 +47,11 @@ class FakeHost:
         self.refused: set[str] = set()
         self.fetched: list[str] = []
         self.calls: list[tuple[str, Any]] = []
-        self.emitted: list[dict[str, Any]] = []
+        self.versions = {
+            "0.2.2": {},
+            "0.3.0": {"engines": {"node": ">=24.9.0"}},
+            "0.4.0-rc.1": {"engines": {"node": "^24.22.3 || >=26.13.1"}},
+        }
         env = {
             **os.environ,
             "HANAFUBUKI_EXTENSION_DATA": str(data_dir),
@@ -63,16 +66,10 @@ class FakeHost:
             cwd=ROOT,
             env=env,
         )
-        self._emission = threading.Condition()
         self.guest = ExtensionGuest(self.process, self._answer)
 
     def request(self, method: str, params: Any = None) -> dict[str, Any]:
         return self.guest.call(method, params)
-
-    def wait_for_emit(self, event: str) -> dict[str, Any]:
-        with self._emission:
-            assert self._emission.wait_for(lambda: any(item["event"] == event for item in self.emitted), timeout=5)
-            return next(item["payload"] for item in self.emitted if item["event"] == event)
 
     def _answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((method, params))
@@ -98,13 +95,8 @@ class FakeHost:
             reply["error"] = {"code": -32003, "message": "network unreachable"}
         elif method == "download.fetch":
             self.fetched.append(params["url"])
-            _serve(params["url"], Path(params["destination"]))
+            _serve(params["url"], Path(params["destination"]), self.versions)
             reply["result"] = {"path": params["destination"], "sha256": ""}
-        elif method == "$notify" and params["method"] == "ui.frame.emit":
-            with self._emission:
-                self.emitted.append(params["params"])
-                self._emission.notify_all()
-            reply["result"] = {}
         elif (method == "$notify" and params["method"] == "log.write") or method in ("ui.progress", "ui.notify"):
             reply["result"] = {}
         else:
@@ -115,12 +107,11 @@ class FakeHost:
         self.guest.close()
 
 
-def _serve(url: str, destination: Path) -> None:
+def _serve(url: str, destination: Path, versions: dict[str, Any]) -> None:
     # The recorded index and 24.11.0's SHASUMS; another release's SHASUMS
     # lists its Linux archives with a made-up digest.
     if url.endswith("/@deepseek-ai%2Fdsh"):
-        versions = ("0.2.2", "0.3.0", "0.4.0-rc.1")
-        document = {"dist-tags": {"latest": "0.3.0", "next": "0.4.0-rc.1"}, "versions": {v: {} for v in versions}}
+        document = {"dist-tags": {"latest": "0.4.0-rc.1"}, "versions": versions}
         destination.write_text(json.dumps(document), encoding="utf-8")
         return
     if url.endswith("/index.json"):
@@ -187,167 +178,6 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(answer["result"]["protocolVersion"], 2)
         self.assertEqual(self.host.request("shutdown")["result"], {})
 
-    def test_validate_spec_answers_in_the_host_locale(self) -> None:
-        good = self.host.request(
-            "provider.validateSpec", {"type": TYPE_ID, "values": {"version": "latest", "nodeVersion": "24"}}
-        )
-        self.assertEqual(good["result"], {"issues": {}})
-        bad = self.host.request(
-            "provider.validateSpec", {"type": TYPE_ID, "values": {"version": "--x", "nodeVersion": "20"}}
-        )
-        self.assertEqual(set(bad["result"]["issues"]), {"version", "nodeVersion"})
-        self.assertIn("24.9.0", bad["result"]["issues"]["nodeVersion"])
-        self.assertIn("发布标签", bad["result"]["issues"]["version"])
-
-    def test_install_plan_resolves_node_through_download_fetch(self) -> None:
-        steps = self.plan("install", {"version": "latest", "nodeVersion": "24.11.0"})
-        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "write-file"])
-        filename = f"node-v24.11.0-linux-{ARCH}.tar.xz"
-        self.assertEqual(steps[0]["url"], f"https://nodejs.org/dist/v24.11.0/{filename}")
-        self.assertTrue(steps[0]["replace"])
-        shasums = (FIXTURES / "node-v24.11.0-SHASUMS256.txt").read_text(encoding="utf-8")
-        self.assertIn(f"{steps[0]['sha256']}  {filename}", shasums)
-        self.assertEqual(
-            self.host.fetched,
-            ["https://nodejs.org/dist/index.json", "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt"],
-        )
-        # Both documents are cached: the next plan fetches nothing.
-        self.plan("install", {"version": "latest", "nodeVersion": "24.11.0"})
-        self.assertEqual(len(self.host.fetched), 2)
-
-    def test_the_registry_setting_goes_to_the_instance_npmrc(self) -> None:
-        self.host.settings = {"npmRegistry": "https://registry.npmmirror.com"}
-        steps = self.plan("install", {"nodeVersion": "24.11.0"})
-        self.assertEqual(steps[1]["path"], "{component.core}/.npmrc")
-        self.assertIn("registry=https://registry.npmmirror.com\n", steps[1]["content"])
-        self.assertEqual(steps[2]["env"], {})
-
-    def test_an_update_keeps_node_for_the_same_release_and_follows_a_major(self) -> None:
-        fake_node(self.root / "node" / "bin" / "node", "24.22.3")
-        marker = self.root / "core" / "hanafubuki-install.txt"
-        marker.write_text("version=latest\nnodeVersion=24\nnode=24.22.3\n")
-        steps = self.plan("update", {"version": "0.2.2", "nodeVersion": "24"})
-        self.assertEqual([step["kind"] for step in steps], ["write-file", "run", "write-file"])
-        self.assertEqual(steps[1]["command"][-1], "@deepseek-ai/dsh@0.2.2")
-
-        # Installed when 24.11.0 was the newest 24: `24` now resolves to 24.22.3.
-        marker.write_text("version=latest\nnodeVersion=24\nnode=24.11.0\n")
-        steps = self.plan("update", {"version": "0.2.2", "nodeVersion": "24"})
-        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "write-file"])
-        self.assertIn("/v24.22.3/", steps[0]["url"])
-        self.assertIn("node=24.22.3\n", steps[3]["content"])
-
-        # An exact version is kept as it is, and asked for, is downloaded.
-        steps = self.plan("update", {"version": "0.2.2", "nodeVersion": "24.11.0"})
-        self.assertEqual(steps[0]["kind"], "write-file")
-        marker.write_text("version=latest\nnodeVersion=24\nnode=24.22.3\n")
-        steps = self.plan("update", {"version": "0.2.2", "nodeVersion": "24.11.0"})
-        self.assertEqual(steps[0]["kind"], "download")
-        self.assertIn("/v24.11.0/", steps[0]["url"])
-
-    def test_offline_an_update_keeps_node_for_an_unchanged_request(self) -> None:
-        fake_node(self.root / "node" / "bin" / "node", "24.11.0")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.11.0\n")
-        self.host.settings = {"nodeMirror": "https://offline.example/node"}
-        self.host.fail_fetches = True
-        steps = self.plan("update", {"nodeVersion": "24"})
-        self.assertEqual([step["kind"] for step in steps], ["write-file", "run", "write-file"])
-        self.assertIn("node=24.11.0\n", steps[2]["content"])
-        # Another request needs the index.
-        params = {"type": TYPE_ID, "kind": "update", "values": {"nodeVersion": "26"}, "instance": self.instance}
-        self.assertEqual(self.host.request("provider.installPlan", params)["error"]["code"], -32003)
-
-    def test_a_retried_install_replaces_the_earlier_node_whole(self) -> None:
-        (self.root / "node" / "lib").mkdir(parents=True)
-        steps = self.plan("install", {"nodeVersion": "24.11.0"})
-        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "write-file"])
-        self.assertTrue(steps[0]["replace"])
-        self.assertNotIn("empty_dir", json.dumps(steps))
-
-    def test_a_reinstall_downloads_node_only_when_the_user_rebuilds_it(self) -> None:
-        fake_node(self.root / "node" / "bin" / "node", "24.22.3")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.22.3\n")
-
-        def reinstall(recreated: list[str]) -> list[dict[str, Any]]:
-            params = {
-                "type": TYPE_ID,
-                "kind": "reinstall",
-                "recreateComponents": recreated,
-                "values": {"version": "0.2.2", "nodeVersion": "24"},
-                "instance": self.instance,
-            }
-            answer = self.host.request("provider.installPlan", params)
-            self.assertIn("result", answer, answer)
-            return answer["result"]["steps"]
-
-        # The user did not ask to rebuild `node`: the release is kept.
-        self.assertEqual([step["kind"] for step in reinstall([])], ["write-file", "run", "write-file"])
-        # The host empties a named component before the steps run, so `node`
-        # named there must be downloaded again even though it is the same release.
-        steps = reinstall(["node"])
-        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "write-file"])
-        self.assertIn("/v24.22.3/", steps[0]["url"])
-
-    def test_offline_a_reinstall_that_rebuilds_node_fails_instead_of_keeping_it(self) -> None:
-        fake_node(self.root / "node" / "bin" / "node", "24.11.0")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.11.0\n")
-        self.host.settings = {"nodeMirror": "https://offline.example/node"}
-        self.host.fail_fetches = True
-        params = {
-            "type": TYPE_ID,
-            "kind": "reinstall",
-            "recreateComponents": ["node"],
-            "values": {"nodeVersion": "24"},
-            "instance": self.instance,
-        }
-        self.assertEqual(self.host.request("provider.installPlan", params)["error"]["code"], -32003)
-
-    @NO_SHELL_NODE
-    def test_an_external_node_is_never_downloaded_into(self) -> None:
-        mine = self.directory / "my-node"
-        fake_node(mine / "bin" / "node", "24.10.0")
-        (mine / "lib" / "node_modules" / "npm" / "bin").mkdir(parents=True)
-        (mine / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js").write_text("")
-        sent = instance(self.root / "core", mine, node_external=True)
-        for kind in ("install", "update", "reinstall"):
-            steps = self.plan(kind, {"version": "0.2.2", "nodeVersion": "26"}, sent)
-            self.assertEqual([step["kind"] for step in steps], ["write-file", "run", "write-file"])
-            self.assertEqual(
-                steps[1]["command"][:2],
-                ["{component.node}/bin/node", "{component.node}/lib/node_modules/npm/bin/npm-cli.js"],
-            )
-            self.assertIn("node=24.10.0\n", steps[2]["content"])
-        self.assertEqual(self.host.fetched, [])
-
-    @NO_SHELL_NODE
-    def test_an_external_node_must_be_recent_and_have_npm(self) -> None:
-        mine = self.directory / "my-node"
-        sent = instance(self.root / "core", mine, node_external=True)
-        params = {"type": TYPE_ID, "values": {"version": "latest", "nodeVersion": "24"}, "instance": sent}
-
-        missing = self.host.request("provider.validateSpec", params)["result"]["issues"]
-        self.assertIn("--version", missing["nodeVersion"])
-
-        fake_node(mine / "bin" / "node", "22.12.0")
-        old = self.host.request("provider.validateSpec", params)["result"]["issues"]
-        self.assertIn("22.12.0", old["nodeVersion"])
-        self.assertIn("24.9.0", old["nodeVersion"])
-        refused = self.host.request(
-            "provider.installPlan", {"type": TYPE_ID, "kind": "update", "values": {}, "instance": sent}
-        )
-        self.assertIn("22.12.0", refused["error"]["message"])
-
-        fake_node(mine / "bin" / "node", "24.9.0")
-        no_npm = self.host.request("provider.validateSpec", params)["result"]["issues"]
-        self.assertIn("npm-cli.js", no_npm["nodeVersion"])
-
-        (mine / "lib" / "node_modules" / "npm" / "bin").mkdir(parents=True)
-        (mine / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js").write_text("")
-        self.assertEqual(self.host.request("provider.validateSpec", params)["result"], {"issues": {}})
-        # The managed Node.js is not asked: it is downloaded to the version asked for.
-        managed = {**params, "instance": self.instance}
-        self.assertEqual(self.host.request("provider.validateSpec", managed)["result"], {"issues": {}})
-
     def test_launch_plan(self) -> None:
         params = {"type": TYPE_ID, "role": "web", "port": 4000, "values": {}, "instance": self.instance}
         answer = self.host.request("provider.launchPlan", params)["result"]
@@ -356,169 +186,6 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(answer["env"], {})
         unknown = self.host.request("provider.launchPlan", {**params, "role": "api"})
         self.assertEqual(unknown["error"]["code"], -32602)
-
-    def test_all_management_frames_can_read_the_instance(self) -> None:
-        for frame in ("versions", "node", "configuration"):
-            with self.subTest(frame=frame):
-                params = {"frame": frame, "method": "status", "context": {"instanceId": "dsh-1"}}
-                self.assertEqual(self.host.request("ui.frame.call", params)["result"]["instanceId"], "dsh-1")
-
-    def test_frame_status(self) -> None:
-        package = self.root / "core" / "node_modules" / "@deepseek-ai" / "dsh"
-        package.mkdir(parents=True)
-        (package / "package.json").write_text(json.dumps({"name": "@deepseek-ai/dsh", "version": "0.2.2-rc.1"}))
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=next\nnodeVersion=24\nnode=24.11.0\n")
-        # The page reports the `nodeVersion` the install values ask for, which
-        # it reads from the host; the maintenance panel is where it changes.
-        self.host.configuration = {"version": "next", "nodeVersion": "26"}
-        status = self.status()
-        self.assertEqual(status["installed"], "0.2.2-rc.1")
-        self.assertEqual(status["node"], "24.11.0")
-        self.assertEqual(status["nodeVersion"], "26")
-        self.assertEqual(status["requested"], {"version": "next", "nodeVersion": "24"})
-        self.assertEqual(status["nodeSource"], "managed")
-        self.assertEqual(status["homePath"], str(self.root / "dsh-home"))
-        self.assertFalse(status["canCopyHome"])  # there is no ~/.dsh
-        self.assertEqual(status["locale"], "zh")
-        self.assertEqual(status["strings"]["zh"]["versions"], "dsh")
-        # A frame has the application's `common` messages only, so the page
-        # words its own labels; the one it does not send is the components'.
-        self.assertEqual(status["strings"]["zh"]["switch"], "切换")
-        self.assertNotIn("loading", status["strings"]["zh"])
-        self.assertEqual(set(status["strings"]["en"]), set(status["strings"]["zh"]))
-        params = {"frame": "versions", "method": "status", "params": None, "context": {"instanceId": "other"}}
-        self.assertEqual(self.host.request("ui.frame.call", params)["error"]["code"], -32003)
-
-    def test_frame_status_without_the_hosts_configuration_falls_back_to_the_marker(self) -> None:
-        self.install_dsh("0.2.2")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.11.0\n")
-        # A host that answers no `instances.configuration` (before 0.4): the
-        # marker's own record stands in, so the page still names a version.
-        self.host.refused.add("instances.configuration")
-        self.assertEqual(self.status()["nodeVersion"], "24")
-
-    def check_from_the_frame(self, refresh: bool = False) -> dict[str, Any]:
-        params = {
-            "frame": "versions",
-            "method": "checkUpdate",
-            "params": {"refresh": refresh},
-            "context": {"instanceId": "dsh-1"},
-        }
-        answer = self.host.request("ui.frame.call", params)
-        self.assertIn("result", answer, answer)
-        return answer["result"]
-
-    def test_the_page_checks_for_updates_with_the_instances_own_values(self) -> None:
-        self.install_dsh("0.2.2")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.11.0\n")
-        # The values the instance was installed with, which the host reports.
-        self.host.configuration = {"version": "next", "nodeVersion": "26"}
-        found = self.check_from_the_frame()
-        self.assertEqual((found["current"], found["latest"], found["hasUpdate"]), ("0.2.2", "0.4.0-rc.1", True))
-        self.assertEqual(found["requested"], {"version": "next", "nodeVersion": "26"})
-        self.assertEqual(
-            [(part["name"], part["hasUpdate"]) for part in found["components"]],
-            [("core", True), ("node", True)],
-        )
-        # It says when it answered, so the page can date its verdict.
-        self.assertRegex(found["checkedAt"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-        self.assertTrue(found["updatable"])
-        self.assertFalse(found["running"])
-
-    def test_a_running_instance_is_reported_as_not_updatable(self) -> None:
-        self.install_dsh("0.2.2")
-        self.host.running = True
-        found = self.check_from_the_frame()
-        self.assertTrue(found["running"])
-        # The verdict stands; only acting on it waits for a stop.
-        self.assertTrue(found["hasUpdate"])
-        self.assertFalse(found["updatable"])
-
-    def test_the_check_reads_the_registry_again_when_the_page_refreshes(self) -> None:
-        self.install_dsh("0.2.2")
-        self.check_from_the_frame()
-        reads = sum("dsh" in url for url in self.host.fetched)
-        self.check_from_the_frame()
-        # Cached: the second answer reads the document it already has.
-        self.assertEqual(sum("dsh" in url for url in self.host.fetched), reads)
-        self.check_from_the_frame(refresh=True)
-        self.assertGreater(sum("dsh" in url for url in self.host.fetched), reads)
-
-    def test_the_check_says_what_it_lacks(self) -> None:
-        # Nothing is installed: there is no version to compare against.
-        answer = self.host.request(
-            "ui.frame.call",
-            {
-                "frame": "versions",
-                "method": "checkUpdate",
-                "params": None,
-                "context": {"instanceId": "dsh-1"},
-            },
-        )
-        self.assertEqual(answer["error"]["code"], -32003)
-        self.assertIn("尚未安装", answer["error"]["message"])
-
-    def check(self, values: dict[str, Any]) -> dict[str, Any]:
-        params = {"type": TYPE_ID, "values": values, "instance": self.instance}
-        return self.host.request("provider.checkUpdate", params)
-
-    def install_dsh(self, version: str) -> None:
-        package = self.root / "core" / "node_modules" / "@deepseek-ai" / "dsh"
-        package.mkdir(parents=True, exist_ok=True)
-        (package / "package.json").write_text(json.dumps({"name": "@deepseek-ai/dsh", "version": version}))
-
-    def test_the_update_check_follows_the_version_value(self) -> None:
-        self.install_dsh("0.2.2")
-        found = self.check({})["result"]
-        self.assertEqual((found["current"], found["latest"], found["hasUpdate"]), ("0.2.2", "0.3.0", True))
-        self.assertEqual(
-            [(part["name"], part["hasUpdate"]) for part in found["components"]],
-            [("core", True), ("node", False)],
-        )
-        self.assertEqual(
-            self.check({"version": "next"})["result"]["latest"],
-            "0.4.0-rc.1",
-        )
-        # Pinned to what it has: Update would change nothing.
-        pinned = self.check({"version": "0.2.2"})["result"]
-        self.assertEqual((pinned["current"], pinned["latest"], pinned["hasUpdate"]), ("0.2.2", "0.2.2", False))
-        # The registry's document is fetched once and then read from the cache.
-        self.assertEqual(sum("dsh" in url for url in self.host.fetched), 1)
-
-    def test_the_update_check_reports_node_beside_dsh(self) -> None:
-        self.install_dsh("0.3.0")
-        (self.root / "core" / "hanafubuki-install.txt").write_text("version=latest\nnodeVersion=24\nnode=24.22.3\n")
-        self.assertEqual(
-            self.check({})["result"]["components"],
-            [
-                {"name": "core", "current": "0.3.0", "latest": "0.3.0", "hasUpdate": False},
-                {"name": "node", "current": "24.22.3", "latest": "24.22.3", "hasUpdate": False},
-            ],
-        )
-        # `nodeVersion` 26 is a newer Node.js than the instance has: the check
-        # reports it, and a component update alone marks the instance updatable.
-        found = self.check({"nodeVersion": "26"})["result"]
-        self.assertTrue(found["hasUpdate"])
-        self.assertFalse(found["components"][0]["hasUpdate"])
-        self.assertEqual(found["components"][1]["latest"], "26.13.1")
-
-    def test_a_users_own_node_is_not_a_component_the_extension_updates(self) -> None:
-        self.install_dsh("0.2.2")
-        mine = self.directory / "my-node"
-        sent = instance(self.root / "core", mine, node_external=True)
-        found = self.host.request("provider.checkUpdate", {"type": TYPE_ID, "values": {}, "instance": sent})["result"]
-        self.assertNotIn("components", found)
-
-    def test_the_update_check_reads_the_cache_offline_and_says_what_it_lacks(self) -> None:
-        self.assertIn("尚未安装", self.check({})["error"]["message"])
-        self.install_dsh("0.3.0")
-        self.assertEqual(self.check({})["result"]["hasUpdate"], False)
-        self.host.fail_fetches = True
-        self.assertIn("beta", self.check({"version": "beta"})["error"]["message"])
-
-    def test_the_update_check_is_the_isolated_types_alone(self) -> None:
-        params = {"type": GLOBAL_TYPE_ID, "values": {}, "instance": self.instance}
-        self.assertEqual(self.host.request("provider.checkUpdate", params)["error"]["code"], -32602)
 
     @NO_SHELL_NODE
     def test_frame_status_of_an_external_node_from_the_listed_components(self) -> None:
@@ -545,54 +212,232 @@ class BackendProtocolTest(unittest.TestCase):
             self.assertIn(str(prefix), refused["error"]["message"])
         self.assertTrue((prefix / "bin" / "node").is_file())
 
-    def test_copy_home_once_from_the_frame(self) -> None:
-        dsh = self.user / ".dsh"
-        (dsh / "profiles" / "default").mkdir(parents=True)
-        (dsh / "profiles" / "default" / "credentials.json").write_text("login")
-        (dsh / "settings.json").write_text("user's")
-        (self.user / ".agents" / "skills").mkdir(parents=True)
-        (self.user / ".agents" / "skills" / "a.md").write_text("skill")
-        (self.root / "dsh-home").mkdir()
-        (self.root / "dsh-home" / "settings.json").write_text("instance's")
-        self.assertTrue(self.status()["canCopyHome"])
+    def install_dsh(self, version: str) -> None:
+        package = self.root / "core" / "node_modules" / "@deepseek-ai" / "dsh"
+        package.mkdir(parents=True, exist_ok=True)
+        record = {"name": "@deepseek-ai/dsh", "version": version, **self.host.versions.get(version, {})}
+        (package / "package.json").write_text(json.dumps(record))
 
+    def runtime(self, version: str = "24.22.3") -> None:
+        fake_node(self.root / "node" / "bin" / "node", version)
+        npm = self.root / "node" / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        npm.parent.mkdir(parents=True, exist_ok=True)
+        npm.touch()
+
+    def options(self, source: str, values: dict[str, str] | None = None, refresh: bool = False) -> list[dict[str, Any]]:
+        params = {"type": TYPE_ID, "source": source, "values": values or {}, "refresh": refresh}
+        return self.host.request("provider.installOptions", params)["result"]["options"]
+
+    def check(self) -> dict[str, Any]:
+        params = {"type": TYPE_ID, "values": {"version": "0.4.0-rc.1"}, "instance": self.instance}
+        return self.host.request("provider.checkUpdate", params)["result"]
+
+    def test_offline_validation_rejects_tags_but_supports_legacy_node_major(self):
+        for raw in ["latest", "next", "--bad", "git+https://x", "0.3.x"]:
+            reply = self.host.request("provider.validateSpec", {"type": TYPE_ID, "values": {"version": raw}})
+            self.assertIn("完整", reply["result"]["issues"]["version"])
+        for version in ("", "0.4.0-rc.1"):
+            reply = self.host.request(
+                "provider.validateSpec", {"type": TYPE_ID, "values": {"version": version, "nodeVersion": "24"}}
+            )
+            self.assertEqual(reply["result"]["issues"], {})
+        self.assertFalse(self.host.fetched)
+
+    def test_full_catalogues_are_sorted_and_share_downloads_with_management(self):
+        items = self.options("dshVersions")
+        self.assertEqual([o["value"] for o in items], ["0.4.0-rc.1", "0.3.0", "0.2.2"])
+        self.assertIn("预览版", items[0]["label"])
+        self.assertIn("正式版", items[1]["label"])
+        rows = self.options("nodeVersions", {"version": "0.4.0-rc.1"})
+        self.assertEqual(len(rows), len(json.loads((FIXTURES / "node-index.json").read_text())))
+        self.assertEqual(rows[0]["value"], "27.0.0-alpha.0.0.0")
+        by_id = {o["value"]: o for o in rows}
+        self.assertTrue(by_id["25.9.0"]["disabled"])
+        self.assertFalse(by_id["26.13.1"]["disabled"])
+        self.assertIn("Lithium", by_id["26.13.1"]["label"])
+        self.options("nodeVersions", {"version": "0.3.0"})
+        self.install_dsh("0.4.0-rc.1")
+        for frame, method in [("versions", "versions"), ("node", "nodes")]:
+            answer = self.host.request(
+                "ui.frame.call", {"frame": frame, "method": method, "context": {"instanceId": "dsh-1"}}
+            )["result"]
+            self.assertTrue(answer["rows"])
+        self.assertEqual(len(self.host.fetched), 2)
+        self.assertFalse(any("SHASUMS" in u for u in self.host.fetched))
+
+    def test_preview_only_requires_manual_selection_at_creation_and_install(self):
+        self.host.versions = {"0.4.0-rc.1": {}}
+        self.assertIn("暂无正式版", self.options("dshVersions")[0]["label"])
+        reply = self.host.request("provider.validateSpec", {"type": TYPE_ID, "values": {}})
+        self.assertIn("暂无正式版", reply["result"]["issues"]["version"])
+        reply = self.host.request(
+            "provider.installPlan", {"type": TYPE_ID, "kind": "install", "instance": self.instance, "values": {}}
+        )
+        self.assertIn("暂无正式版", reply["error"]["message"])
+        steps = self.plan("install", {"version": "0.4.0-rc.1"})
+        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+        self.install_dsh("0.4.0-rc.1")
+        self.assertFalse(self.check()["hasUpdate"])
+        self.assertIsNone(self.check()["latest"])
+
+    def test_default_resolves_latest_stable_and_compatible_lts_before_install(self):
+        steps = self.plan("install", {})
+        self.assertEqual([s["kind"] for s in steps], ["download", "write-file", "run", "run", "write-file"])
+        self.assertIn("v26.13.1", steps[0]["url"])
+        self.assertEqual(steps[0]["sha256"], "ab" * 32)
+        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.3.0")
+        self.assertEqual(steps[3]["command"][-2:], ["0.3.0", "26.13.1"])
+        self.assertIn("nodeVersion=\n", steps[4]["content"])
+
+    @NO_SHELL_NODE
+    def test_updates_never_follow_a_preview_or_change_the_runtime(self):
+        self.runtime()
+        self.install_dsh("0.2.2")
+        self.assertTrue(self.check()["hasUpdate"])
+        self.assertEqual(self.check()["latest"], "0.3.0")
+        steps = self.plan("update", {"version": "0.4.0-rc.1"})
+        self.assertEqual(steps[1]["command"][-1], "@deepseek-ai/dsh@0.3.0")
+        self.assertEqual(len(self.host.fetched), 1)
+        for version in ("0.3.0", "0.4.0-rc.1"):
+            self.install_dsh(version)
+            self.assertFalse(self.check()["hasUpdate"])
+            reply = self.host.request(
+                "provider.installPlan", {"type": TYPE_ID, "kind": "update", "instance": self.instance}
+            )
+            self.assertIn("error", reply)
+        self.assertEqual(self.plan("reinstall", {"version": "0.2.2"})[-2]["command"][-2], "0.2.2")
+
+    @NO_SHELL_NODE
+    def test_measured_runtime_wins_over_receipt_and_rebuild_is_explicit(self):
+        self.runtime("24.11.0")
+        (self.root / "core" / "hanafubuki-install.txt").write_text("version=next\nnodeVersion=24\nnode=24.9.0\n")
+        self.host.configuration = {"version": "next", "nodeVersion": "24"}
+        info = self.status()
+        self.assertEqual(info["node"], "24.11.0")
+        self.assertEqual(info["recordedNode"], "24.9.0")
+        self.assertTrue(info["legacySelector"])
+        self.assertEqual(info["nodeVersion"], "24")
+        steps = self.plan("reinstall", {"version": "0.3.0", "nodeVersion": "24"})
+        self.assertEqual(steps[0]["kind"], "write-file")
+        params = {
+            "type": TYPE_ID,
+            "instance": self.instance,
+            "kind": "reinstall",
+            "values": {"version": "0.3.0", "nodeVersion": "24"},
+            "recreateComponents": ["node"],
+        }
+        rebuilt = self.host.request("provider.installPlan", params)["result"]["steps"]
+        self.assertEqual(rebuilt[0]["kind"], "download")
+        self.assertIn("v24.22.3", rebuilt[0]["url"])
+
+    @NO_SHELL_NODE
+    def test_can_switch_node_while_keeping_a_preview_and_handle_non_intersecting_ranges(self):
+        self.runtime("24.11.0")
+        self.install_dsh("0.4.0-rc.1")
+        steps = self.plan("reinstall", {"version": "0.4.0-rc.1", "nodeVersion": "26.13.1"})
+        self.assertIn("v26.13.1", steps[0]["url"])
+        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+        reply = self.host.request(
+            "provider.installPlan",
+            {
+                "type": TYPE_ID,
+                "instance": self.instance,
+                "kind": "reinstall",
+                "values": {"version": "0.4.0-rc.1", "nodeVersion": "25.9.0"},
+            },
+        )
+        self.assertIn("^24.22.3", reply["error"]["message"])
+
+    @NO_SHELL_NODE
+    def test_external_node_is_measured_and_never_replaced(self):
+        self.instance["components"]["node"]["external"] = True
+        self.runtime("24.11.0")
+        params = {"type": TYPE_ID, "instance": self.instance, "kind": "reinstall", "values": {"version": "0.4.0-rc.1"}}
+        self.assertIn("^24.22.3", self.host.request("provider.installPlan", params)["error"]["message"])
+        self.runtime()
+        steps = self.plan("reinstall", {"version": "0.4.0-rc.1"})
+        self.assertFalse(any(s["kind"] == "download" for s in steps))
+        npm = self.root / "node" / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        npm.unlink()
+        self.assertIn(
+            "npm-cli.js", self.host.request("provider.validateSpec", params)["result"]["issues"]["nodeVersion"]
+        )
+        self.assertEqual(len(self.host.fetched), 1)
+
+    def test_cache_is_namespaced_and_manual_refresh_reports_failure(self):
+        self.options("dshVersions")
+        self.host.settings = {"npmRegistry": "https://registry.npmmirror.com"}
+        self.options("dshVersions")
+        self.assertEqual(len(self.host.fetched), 2)
+        self.assertIn("npmmirror.com", self.host.fetched[-1])
+        self.host.fail_fetches = True
+        self.assertTrue(self.options("dshVersions"))
+        params = {"type": TYPE_ID, "source": "dshVersions", "refresh": True}
+        self.assertIn("error", self.host.request("provider.installOptions", params))
+        self.assertTrue(self.options("dshVersions"))
+        self.host.fail_fetches = False
+        steps = self.plan("install", {"nodeVersion": "24.11.0"})
+        self.assertIn("registry=https://registry.npmmirror.com", steps[1]["content"])
+
+    def test_no_direct_fallback_when_the_host_refuses_an_official_source(self):
+        self.host.refused.add("download.fetch")
+        response = self.host.request("provider.installOptions", {"type": TYPE_ID, "source": "nodeVersions"})
+        self.assertEqual(response["error"]["code"], -32002)
+
+    def test_all_frames_follow_the_mount_and_home_switch(self):
+        self.host.configuration = {"nodeVersion": "lts"}
+        for frame in ("versions", "node", "configuration", "overview"):
+            reply = self.host.request(
+                "ui.frame.call",
+                {
+                    "frame": frame,
+                    "method": "status",
+                    "params": {"instanceId": "forged"},
+                    "context": {"instanceId": "dsh-1"},
+                },
+            )
+            self.assertEqual(reply["result"]["instanceId"], "dsh-1")
+            self.assertEqual(reply["result"]["nodeVersion"], "lts")
+        self.assertEqual(self.status()["homePath"], str(self.root / "dsh-home"))
+        self.host.settings = {"useInstanceHome": False}
+        self.assertIsNone(self.status()["homePath"])
+        self.assertEqual(self.status()["agentsPath"], str(self.root / "agents-home"))
+
+    def test_only_the_confirmed_operation_returns_a_copy_plan(self):
+        source = self.user / ".dsh"
+        source.mkdir()
+        (source / "state").write_text("private")
+        params = {"type": TYPE_ID, "instance": self.instance}
+        method = "provider.manage.copy-user-home"
+        rejected = self.host.request(
+            "ui.frame.call", {"frame": "configuration", "method": "copyHome", "context": {"instanceId": "dsh-1"}}
+        )
+        self.assertEqual(rejected["error"]["code"], -32602)
         self.host.running = True
-        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
-        refused = self.host.request("ui.frame.call", call)
-        self.assertEqual(refused["error"]["code"], -32003)
-        self.assertIn("停止", refused["error"]["message"])
-
+        self.assertIn("error", self.host.request(method, params))
         self.host.running = False
-        self.assertIn("notice", self.host.request("ui.frame.call", call)["result"])
-        done = self.host.wait_for_emit("home-copied")
-        self.assertEqual(self.host.emitted[-1]["frame"], "configuration")
-        self.assertEqual(done, {"instanceId": "dsh-1", "copied": 2, "skipped": 0, "error": None})
-        self.assertEqual((self.root / "dsh-home" / "profiles" / "default" / "credentials.json").read_text(), "login")
-        self.assertEqual((self.root / "dsh-home" / "settings.json").read_text(), "instance's")
-        self.assertEqual((self.root / "agents-home" / "skills" / "a.md").read_text(), "skill")
-        self.assertTrue((dsh / "profiles" / "default" / "credentials.json").is_file())
-        self.assertFalse(self.status()["canCopyHome"])
-        progress = [params for method, params in self.host.calls if method == "ui.progress"]
-        self.assertEqual([entry["done"] for entry in progress], [False, True])
-
-    def test_a_refused_progress_report_does_not_stop_the_copy(self) -> None:
-        (self.user / ".dsh").mkdir()
-        (self.user / ".dsh" / "a").write_text("a")
-        self.host.refused = {"ui.progress", "ui.notify"}
-        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
-        self.assertIn("notice", self.host.request("ui.frame.call", call)["result"])
-        self.assertEqual(self.host.wait_for_emit("home-copied")["copied"], 1)
-        self.assertEqual((self.root / "dsh-home" / "a").read_text(), "a")
-
-    def test_copy_home_as_an_operation(self) -> None:
-        (self.user / ".dsh").mkdir()
-        (self.user / ".dsh" / "a").write_text("a")
-        params = {"type": TYPE_ID, "operation": "copy-user-home", "instance": self.instance}
-        answer = self.host.request("provider.manage.copy-user-home", params)
-        self.assertIn("notice", answer["result"], answer)
-        self.assertEqual(self.host.wait_for_emit("home-copied")["copied"], 1)
-        unknown = self.host.request("provider.manage.other", {**params, "operation": "other"})
-        self.assertEqual(unknown["error"]["code"], -32602)
+        self.host.settings = {"useInstanceHome": False}
+        self.assertIn("error", self.host.request(method, params))
+        self.host.settings = {}
+        step = self.host.request(method, params)["result"]["steps"][0]
+        self.assertFalse((self.root / "dsh-home").exists())
+        command = [
+            s.replace("{host.python}", sys.executable)
+            .replace("{extension.root}", str(ROOT))
+            .replace("{instance.root}", str(self.root))
+            for s in step["command"]
+        ]
+        summary = subprocess.check_output(
+            command, text=True, env={**os.environ, "HOME": str(self.user), "USERPROFILE": str(self.user)}
+        )
+        self.assertNotIn("private", summary)
+        self.assertEqual((self.root / "dsh-home" / "state").read_text(), "private")
+        self.assertEqual(
+            subprocess.check_output(
+                command, text=True, env={**os.environ, "HOME": str(self.user), "USERPROFILE": str(self.user)}
+            ).split()[1],
+            "0",
+        )
 
 
 @NO_SHELL_NODE
@@ -606,6 +451,9 @@ class GlobalPrefixTest(unittest.TestCase):
         package = self.prefix / "lib" / "node_modules" / "@deepseek-ai" / "dsh"
         package.mkdir(parents=True)
         (package / "package.json").write_text(json.dumps({"name": "@deepseek-ai/dsh", "version": "0.2.1"}))
+        npm = self.prefix / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        npm.parent.mkdir(parents=True)
+        npm.touch()
         # What the Unix signature attaches: `core` the prefix, `node` its bin, both external.
         self.instance = instance(self.prefix, self.prefix / "bin", True, True, GLOBAL_TYPE_ID)
         self.host = FakeHost(self.directory / "data", self.prefix, self.directory, self.instance)
@@ -618,61 +466,34 @@ class GlobalPrefixTest(unittest.TestCase):
         params = {"type": GLOBAL_TYPE_ID, "kind": kind, "values": values, "instance": self.instance}
         return self.host.request("provider.installPlan", params)["result"]["steps"]
 
-    def test_update_runs_the_prefix_npm_globally_and_leaves_node(self) -> None:
-        self.host.settings = {"npmRegistry": "https://registry.npmmirror.com", "nodeMirror": "https://m/"}
-        # `install`: the host's retry of an update that failed (the type is
-        # attach-only, so no first install reaches the backend).
-        for kind in ("update", "reinstall", "install"):
-            [step] = self.plan(kind, {"version": "0.2.2"})
+    def test_update_install_and_reinstall_never_take_over_the_global_prefix(self):
+        for kind in ("update", "install", "reinstall"):
+            step, verify = self.plan(kind, {"version": "0.2.2"})
             self.assertEqual(
-                step["command"],
+                step["command"][:4],
                 [
                     "{component.core}/bin/node",
                     "{component.core}/lib/node_modules/npm/bin/npm-cli.js",
                     "install",
                     "--global",
-                    "--prefix",
-                    "{component.core}",
-                    "--no-fund",
-                    "--no-audit",
-                    "@deepseek-ai/dsh@0.2.2",
                 ],
             )
-            # The user's own npm configuration applies, the extension's settings do not.
-            self.assertEqual(step["env"], {})
-        self.assertEqual(self.host.fetched, [])
+            expected = "0.3.0" if kind == "update" else "0.2.2"
+            self.assertEqual(step["command"][-1], "@deepseek-ai/dsh@" + expected)
+            self.assertEqual(verify["command"][-3:], ["{component.core}/lib", expected, "24.11.0"])
+        self.assertFalse(any("index.json" in url for url in self.host.fetched))
 
-    def test_without_dsh_the_prefix_node_is_still_left_alone(self) -> None:
-        shutil.rmtree(self.prefix / "lib" / "node_modules" / "@deepseek-ai")
-        [step] = self.plan("update", {})
-        self.assertEqual(step["command"][2:4], ["install", "--global"])
-        self.assertEqual(self.host.fetched, [])
-
-    def test_launch_plan_runs_the_prefix_node(self) -> None:
-        params = {"type": GLOBAL_TYPE_ID, "role": "web", "port": 4000, "values": {}, "instance": self.instance}
-        answer = self.host.request("provider.launchPlan", params)["result"]
-        self.assertEqual(answer["argv"][2:6], ["--core", "{component.core}/lib", "--node", "{component.core}/bin/node"])
-        self.assertEqual(answer["env"], {})
-
-    def test_no_copy_of_the_home_it_already_uses(self) -> None:
-        (self.directory / ".dsh").mkdir()
-        params = {"type": GLOBAL_TYPE_ID, "operation": "copy-user-home", "instance": self.instance}
-        self.assertEqual(self.host.request("provider.manage.copy-user-home", params)["error"]["code"], -32602)
-        call = {"frame": "configuration", "method": "copyHome", "params": None, "context": {"instanceId": "dsh-1"}}
-        self.assertEqual(self.host.request("ui.frame.call", call)["error"]["code"], -32602)
-
-    def test_frame_status(self) -> None:
-        (self.directory / ".dsh").mkdir()
-        params = {"frame": "versions", "method": "status", "params": None, "context": {"instanceId": "dsh-1"}}
-        status = self.host.request("ui.frame.call", params)["result"]
+    def test_attached_instance_keeps_the_user_environment_and_cannot_copy(self):
+        status = self.host.request(
+            "ui.frame.call", {"frame": "configuration", "method": "status", "context": {"instanceId": "dsh-1"}}
+        )["result"]
         self.assertEqual(status["installed"], "0.2.1")
-        self.assertEqual(status["node"], "24.11.0")
         self.assertEqual(status["nodeSource"], "prefix")
-        self.assertEqual(status["prefix"], str(self.prefix))
         self.assertIsNone(status["homePath"])
-        self.assertFalse(status["canCopyHome"])
-        self.assertEqual(status["requested"], {"version": None, "nodeVersion": None})
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertIsNone(status["agentsPath"])
+        params = {"type": GLOBAL_TYPE_ID, "instance": self.instance}
+        self.assertIn("error", self.host.request("provider.manage.copy-user-home", params))
+        self.assertIn("error", self.host.request("provider.checkUpdate", params))
+        cmd = self.host.request("provider.launchPlan", {**params, "role": "web", "port": 4000, "values": {}})["result"]
+        self.assertIn("{component.core}/bin/node", cmd["argv"])
+        self.assertEqual(cmd["env"], {})

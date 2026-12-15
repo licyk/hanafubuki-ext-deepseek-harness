@@ -96,7 +96,14 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("steps", document.get("install", {}))
         self.assert_web_server(document)
         defaults = {parameter["name"]: parameter["default"] for parameter in document["install"]["parameters"]}
-        self.assertEqual(defaults, {"version": "latest", "nodeVersion": "24"})
+        self.assertEqual(defaults, {"version": "", "nodeVersion": ""})
+        version, node = document["install"]["parameters"]
+        self.assertTrue(version["clearOnUpdate"])
+        self.assertEqual(version["optionsSource"], "dshVersions")
+        self.assertEqual(node["optionsSource"], "nodeVersions")
+        self.assertEqual([o["value"] for o in node["options"]], ["", "lts", "latest"])
+        self.assertFalse(node.get("advanced"))
+        self.assertIn("confirm", document["management"]["forms"]["copy-user-home"])
         [own] = document["discovery"]
         self.assertEqual(own["markers"], ["core/node_modules/@deepseek-ai/dsh/package.json", "node"])
         self.assertNotIn("components", own)
@@ -116,7 +123,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(document["management"]["operations"], ["update", "terminal"])
         self.assert_web_server(document)
         defaults = {parameter["name"]: parameter["default"] for parameter in document["install"]["parameters"]}
-        self.assertEqual(defaults, {"version": "latest"})
+        self.assertEqual(defaults, {"version": ""})
         # The user's own dsh: no isolation at all, only the prefix's programs on PATH.
         self.assertEqual(document["environment"], {"path": ["{component.core}/bin", "{component.core}"]})
         unix, windows = document["discovery"]
@@ -152,7 +159,7 @@ class ManifestTest(unittest.TestCase):
                 "npm_config_prefix": "{component.core}",
                 "npm_config_cache": "{instance.root}/.npm-cache",
                 "npm_config_update_notifier": "false",
-                "DSH_HOME": "{instance.root}/dsh-home",
+                "DSH_HOME": {"value": "{instance.root}/dsh-home", "whenSetting": "useInstanceHome"},
                 "DSH_AGENTS_HOME": "{instance.root}/agents-home",
             },
         )
@@ -305,6 +312,7 @@ class PackageTest(unittest.TestCase):
             "backend/instances/layout.py",
             "backend/configuration/home.py",
             "requirements.txt",
+            "launcher/verify.mjs",
             "launcher/launch.py",
             "launcher/start-dsh.mjs",
             "launcher/intercept.mjs",

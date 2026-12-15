@@ -3,7 +3,7 @@
 # create form does not offer it, and the host refuses to create or import
 # one). It is the user's dsh: its Node.js, npm and npm configuration, and
 # `~/.dsh`, so the type sets nothing of `dsh`'s isolation. Its update is the
-# prefix's own npm, `npm install --global` (backend/plans.py); Node.js is
+# prefix's own npm, `npm install --global` (backend/instances/plans.py); Node.js is
 # never downloaded, replaced or emptied.
 name = "dsh-global"
 provider = "backend"
@@ -29,10 +29,13 @@ path = ["{component.core}/bin", "{component.core}"]
 
 [[install.parameters]]
 name = "version"
-kind = "text"
+kind = "select"
+optionsSource = "dshVersions"
+clearOnUpdate = true
+options = [{ value = "", label = { en = "Latest stable", zh = "最新正式版" } }]
 label = { key = "ext.io.github.licyk.deepseek-harness.parameters.version" }
 help = { key = "ext.io.github.licyk.deepseek-harness.parameters.versionHelp" }
-default = "latest"
+default = ""
 
 [management]
 operations = ["update", "terminal"]
@@ -44,18 +47,16 @@ readiness = { captured = true, timeoutSeconds = 180 }
 restart = "on-failure"
 webview = true
 
-# `version` is its default: nothing on disk says which dist-tag was installed.
-#
 # Unix: `bin/node`, `lib/node_modules`.
 [[discovery]]
 markers = ["bin/node", "lib/node_modules/@deepseek-ai/dsh/package.json"]
 components = { core = ".", node = "bin" }
 external = ["core", "node"]
-values = { version = "latest" }
+values = { version = "" }
 
 # Windows: `node.exe` and `node_modules` at the prefix's root.
 [[discovery]]
 markers = ["node.exe", "node_modules/@deepseek-ai/dsh/package.json", "node_modules/npm/package.json"]
 components = { core = ".", node = "node_modules/npm" }
 external = ["core", "node"]
-values = { version = "latest" }
+values = { version = "" }

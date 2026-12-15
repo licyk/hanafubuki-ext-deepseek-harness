@@ -10,20 +10,21 @@
   },
   "parameters": {
     "version": "dsh 版本",
-    "versionHelp": "npm 发布标签（latest、next、alpha）或确切版本，例如 0.2.2。",
+    "versionHelp": "留空仅安装最新正式版。暂无正式版时请手动选择预览版。",
     "nodeVersion": "Node.js 版本",
-    "nodeVersionHelp": "主版本号（24）、lts、latest，或确切版本，例如 24.9.1；更新时选用它所指的最新发行版。dsh 需要 Node.js 24.9.0 或更高版本。使用你自己的 Node.js 时不使用此项。"
+    "nodeVersionHelp": "默认和 lts 选择兼容的最新长期支持版。latest 可能包含预览版。完整列表会自动加载。"
   },
   "settings": {
     "npmRegistry": "npm 源",
     "npmRegistryHelp": "安装和版本列表使用的源，例如 https://registry.npmmirror.com。留空：https://registry.npmjs.org。",
     "nodeMirror": "Node.js 下载镜像",
-    "nodeMirrorHelp": "下载 Node.js 发行版的地址，例如 https://cdn.npmmirror.com/binaries/node。留空：https://nodejs.org/dist。"
+    "nodeMirrorHelp": "下载 Node.js 发行版的地址，例如 https://cdn.npmmirror.com/binaries/node。留空：https://nodejs.org/dist。",
+    "useInstanceHome": "使用实例独立的 DSH_HOME",
+    "useInstanceHomeHelp": "启用后每个托管实例使用自身根目录中的 dsh-home。关闭后不指定 DSH_HOME，沿用系统配置。DSH_AGENTS_HOME 仍独立。请重启服务并重新打开终端。切换不会移动文件。"
   },
   "issues": {
-    "version": "请使用 npm 发布标签（latest、next、alpha）或确切版本，例如 0.2.2。",
-    "nodeVersion": "请使用主版本号（24 或更高）、lts、latest，或确切版本，例如 24.9.1。",
-    "nodeTooOld": "dsh 需要 Node.js 24.9.0 或更高版本。"
+    "version": "请选择完整的已发布版本号，或留空跟踪正式版。",
+    "nodeVersion": "请选择完整的 Node.js 版本、lts 或 latest。"
   },
   "frame": {
     "versions": "dsh",
@@ -54,7 +55,6 @@
     "running": "请先停止实例再切换版本。",
     "requestedNode": "请求的 Node.js",
     "node": "Node.js",
-    "unknown": "未知",
     "nodeOwn": "你自己的（{version}）",
     "nodeFromInstall": "—（安装表单）",
     "nodeManaged": "Node.js {version}，由本扩展下载。",
@@ -73,20 +73,24 @@
   },
   "notices": {
     "nodeUnreadable": "所选的 Node.js 无法回应 `--version`：{program}。请在实例的路径中选择一个 bin/node（Windows 上为 node.exe）可运行的文件夹，或改用托管的 Node.js。",
-    "nodeOwnTooOld": "所选的 Node.js 为 {version}（{program}）；dsh 需要 24.9.0 或更高版本。请在实例的路径中选择更新的版本，或改用托管的 Node.js。",
     "npmMissing": "所选的 Node.js（{program}）在 {npm} 没有 npm（Node.js 发行版自带的 npm 位于此处）。请在实例的路径中选择带有 npm 的 Node.js，或改用托管的 Node.js。",
-    "copyTitle": "正在将 ~/.dsh 复制到实例",
-    "copyStarted": "正在将 ~/.dsh 和 ~/.agents 复制到实例的主目录。已有的文件会保留。",
-    "copyDone": "已从 ~/.dsh 和 ~/.agents 复制 {count} 个文件到实例的主目录。",
-    "copyFailed": "将 ~/.dsh 复制到实例的主目录失败：{error}",
     "copyRunning": "请先停止实例，再将 ~/.dsh 复制进去。",
     "copyNothing": "没有可复制的 ~/.dsh 或 ~/.agents。",
-    "copyBusy": "正在将 ~/.dsh 复制到此实例。",
-    "copySkipped": "{count} 个无法复制（Windows 不允许创建的链接，或正在使用的文件），已跳过。",
     "legacyGlobal": "此实例是早期版本以独立 DeepSeek Harness 接入的全局 npm 安装（{prefix}），Hanafubuki 不会为它制定计划。请仅删除其记录（「仅删除记录」会保留所有文件），然后重新扫描该文件夹：它会以 DeepSeek Harness（全局 npm 安装）接入。",
-    "copyGlobal": "全局 npm 安装使用你的 ~/.dsh，无需复制。",
+    "copyGlobal": "仅在托管实例启用独立 DSH_HOME 时可复制配置。",
     "notInstalled": "此实例尚未安装 DeepSeek Harness。",
-    "noDistTag": "npm 注册表中没有标签 `{tag}` 对应的版本。"
+    "copyResult": "已完成配置导入，文件数量见任务日志。",
+    "noStable": "暂无正式版，请手动选择预览版。",
+    "alreadyCurrent": "暂无更高的正式版。",
+    "missingVersion": "无法确定当前 dsh 版本，请先用重装修复。",
+    "withdrawn": "{value} 不在可用版本中，请重新选择。",
+    "invalidRange": "无法识别 Node.js 版本要求 {value}。",
+    "engineMismatch": "Node.js {version} 不满足 {engine}。请到 Node.js 页面切换，或在维护页同时选择两个版本。",
+    "preview": "预览版",
+    "stable": "正式版",
+    "noNpm": "未提供 npm",
+    "noPlatform": "缺少 {platform} 安装包",
+    "requiresNode": "需要 Node.js {engine}"
   },
   "globalType": {
     "name": "DeepSeek Harness（全局 npm 安装）",

@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from configuration import home
-from configuration.copied import HomeCopies
 
 
 class CopyTest(unittest.TestCase):
@@ -56,57 +53,21 @@ class CopyTest(unittest.TestCase):
         self.assertEqual(home.copy_missing(source, target), (0, 0))
 
     @unittest.skipIf(sys.platform == "win32", "symbolic links need a privilege on Windows")
-    def test_a_link_is_copied_as_a_link(self) -> None:
+    def test_links_in_either_tree_cannot_copy_into_or_from_other_folders(self) -> None:
         source = self.user / ".dsh"
-        self.write(self.base / "big" / "file", "x")
-        source.mkdir(parents=True)
-        os.symlink(self.base / "big", source / "plugins")
+        other = self.base / "elsewhere"
         target = self.root / "dsh-home"
-        self.assertEqual(home.copy_missing(source, target), (1, 0))
-        self.assertTrue((target / "plugins").is_symlink())
-        self.assertEqual(os.readlink(target / "plugins"), str(self.base / "big"))
+        self.write(source / "profiles" / "key", "unpublished")
+        self.write(other / "private", "unpublished")
+        target.mkdir(parents=True)
+        (source / "alias").symlink_to(other, target_is_directory=True)
+        (target / "profiles").symlink_to(other, target_is_directory=True)
+        self.assertEqual(home.copy_missing(source, target), (0, 2))
+        self.assertFalse((other / "key").exists())
+        self.assertFalse((target / "alias").exists())
 
-    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a file the user cannot read")
-    def test_an_entry_that_cannot_be_copied_is_skipped(self) -> None:
-        source = self.user / ".dsh"
-        self.write(source / "locked", "x")
-        self.write(source / "ok", "y")
-        (source / "locked").chmod(0)
-        try:
-            self.assertEqual(home.copy_missing(source, self.root / "dsh-home"), (1, 1))
-        finally:
-            (source / "locked").chmod(0o600)
-        self.assertEqual((self.root / "dsh-home" / "ok").read_text(), "y")
-
-    @unittest.skipIf(sys.platform == "win32", "symbolic links need a privilege on Windows")
-    def test_a_link_that_cannot_be_made_is_skipped(self) -> None:
-        # As on Windows without the privilege: the link is left out, the rest arrives.
-        source = self.user / ".dsh"
-        self.write(source / "ok", "y")
-        os.symlink(self.base, source / "link")
-        refused = OSError("A required privilege is not held by the client")
-        with mock.patch.object(home.os, "symlink", side_effect=refused):
-            self.assertEqual(home.copy_missing(source, self.root / "dsh-home"), (1, 1))
-        self.assertEqual((self.root / "dsh-home" / "ok").read_text(), "y")
-
-
-class HomeCopiesTest(unittest.TestCase):
-    def test_remembers_across_restarts(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "data" / "home-copied.json"
-            copies = HomeCopies(path)
-            self.assertNotIn("dsh-1", copies)
-            copies.mark("dsh-1")
-            copies.mark("dsh-1")
-            self.assertIn("dsh-1", HomeCopies(path))
-            self.assertNotIn("dsh-2", HomeCopies(path))
-
-    def test_a_file_that_does_not_read_is_no_copy(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "home-copied.json"
-            path.write_text("[not json", encoding="utf-8")
-            self.assertNotIn("dsh-1", HomeCopies(path))
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_blocked_directory_does_not_overwrite_existing_data(self) -> None:
+        self.write(self.user / ".dsh" / "profiles" / "test", "new")
+        self.write(self.root / "dsh-home" / "profiles", "original")
+        self.assertEqual(home.copy_missing(self.user / ".dsh", self.root / "dsh-home"), (0, 1))
+        self.assertEqual((self.root / "dsh-home" / "profiles").read_text(), "original")

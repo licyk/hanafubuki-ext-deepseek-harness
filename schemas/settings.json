@@ -1,14 +1,39 @@
 [
   {
+    "key": "useInstanceHome",
+    "kind": "boolean",
+    "default": true,
+    "label": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.useInstanceHome"
+    },
+    "help": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.useInstanceHomeHelp"
+    }
+  },
+  {
     "key": "npmRegistry",
     "kind": "text",
-    "label": { "kind": "key", "key": "ext.io.github.licyk.deepseek-harness.settings.npmRegistry" },
-    "help": { "kind": "key", "key": "ext.io.github.licyk.deepseek-harness.settings.npmRegistryHelp" }
+    "label": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.npmRegistry"
+    },
+    "help": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.npmRegistryHelp"
+    }
   },
   {
     "key": "nodeMirror",
     "kind": "text",
-    "label": { "kind": "key", "key": "ext.io.github.licyk.deepseek-harness.settings.nodeMirror" },
-    "help": { "kind": "key", "key": "ext.io.github.licyk.deepseek-harness.settings.nodeMirrorHelp" }
+    "label": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.nodeMirror"
+    },
+    "help": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.nodeMirrorHelp"
+    }
   }
 ]

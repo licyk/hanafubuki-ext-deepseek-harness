@@ -1,0 +1,94 @@
+"""Validate offline and pin both targets before Hanafubuki starts exclusive maintenance."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from hanafubuki_extension import REQUEST_FAILED, RpcError
+
+from instances import layout, plans, spec
+from node.platforms import ReleaseError, Target
+from node.probe import node_version
+from npm.installed import installed
+from npm.registry import Release
+from npm.releases import SelectionError
+from npm.semver import parse, satisfies
+from protocol.context import TYPE_ID, Context, components
+from shared.locale import locale_strings
+
+
+def validate(ctx: Context, type_id: str, values: dict[str, Any], instance: dict[str, Any] | None) -> dict[str, str]:
+    texts = locale_strings(ctx.locale)["issues"]
+    result = {name: texts[key] for name, key in spec.issues(values).items()}
+    if type_id != TYPE_ID or result:
+        return result
+    # The wizard already fetched the catalogue. Discovery and offline reads do not wait on it.
+    data = ctx.sources.packages(cached=True)
+    selection = spec.selected(values, "version")
+    selected = data.find(selection) if selection and data else data.stable if data else None
+    if data and not selection and not data.stable and instance is None:
+        result["version"] = ctx.message("noStable")
+    if selected and not selected.usable:
+        result["version"] = ctx.message("invalidRange", value=selected.engine)
+    parts = layout.components(instance)
+    if parts and parts.node.external:
+        shape = ctx.layout(type_id, parts)
+        try:
+            check_runtime(ctx, shape, parts, selected)
+        except RpcError as error:
+            result["nodeVersion"] = error.message
+    elif selected:
+        requested = parse(spec.selected(values, "nodeVersion").removeprefix("v"))
+        if requested and not satisfies(requested, selected.engine):
+            result["nodeVersion"] = ctx.message("engineMismatch", version=requested.text, engine=selected.engine)
+    return result
+
+
+def check_runtime(ctx: Context, shape: layout.Layout, parts: layout.Components, package: Release | None) -> str:
+    program = shape.path(shape.node, parts)
+    npm = shape.path(shape.npm, parts)
+    actual = parse(node_version(program))
+    if not actual:
+        raise RpcError(REQUEST_FAILED, ctx.message("nodeUnreadable", program=program))
+    if not npm.is_file():
+        raise RpcError(REQUEST_FAILED, ctx.message("npmMissing", npm=npm, program=program))
+    if package and not satisfies(actual, package.engine):
+        raise RpcError(REQUEST_FAILED, ctx.message("engineMismatch", version=actual.text, engine=package.engine))
+    return actual.text
+
+
+def plan(
+    ctx: Context, type_id: str, kind: str, values: dict[str, Any], instance: dict[str, Any], recreate: list[str]
+) -> list[dict[str, Any]]:
+    parts = components(instance)
+    shape = ctx.layout(type_id, parts)
+    current = installed(shape.path(shape.dsh_prefix, parts) / layout.PACKAGE_JSON)
+    wanted = spec.selected(values, "version")
+    requested = spec.selected(values, "nodeVersion")
+    try:
+        package = ctx.sources.catalog().resolve(
+            wanted, update=kind == "update", installed=current.version.text if current else None
+        )
+    except SelectionError as error:
+        raise RpcError(REQUEST_FAILED, ctx.message(error.key, value=error.value)) from error
+    if shape.global_prefix:
+        actual = check_runtime(ctx, shape, parts, package)
+        return plans.global_install_steps(shape, package, actual)
+    registry = ctx.sources.settings.registry
+    program = shape.path(shape.node, parts)
+    marker = plans.read_marker(parts.core.path)
+    # Updating dsh or switching its release must not silently switch the runtime.
+    keep = kind == "update" or (
+        kind == "reinstall" and marker is not None and marker.node_version == requested and program.is_file()
+    )
+    if parts.node.external or ("node" not in recreate and keep):
+        actual = check_runtime(ctx, shape, parts, package)
+        return plans.install_steps(shape, values, package, None, actual, registry)
+    try:
+        release = ctx.sources.runtime(requested, Target.current(ctx.platform), package.engine)
+    except ReleaseError as error:
+        raise RpcError(REQUEST_FAILED, str(error)) from error
+    reuse = (
+        "node" not in recreate and node_version(program) == release.version and shape.path(shape.npm, parts).is_file()
+    )
+    return plans.install_steps(shape, values, package, None if reuse else release, release.version, registry)

@@ -2,6 +2,7 @@
 
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 HOST_STRINGS = frozenset({"loading"})
 
 
+@lru_cache(maxsize=4)
 def locale_strings(locale: str) -> dict[str, Any]:
     """The package's strings for ``locale`` (``auto`` follows ``LANG``), English when it has none."""
     if locale not in ("en", "zh"):

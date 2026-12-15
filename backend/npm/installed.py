@@ -1,12 +1,17 @@
-"""Read the installed npm package independently of the install receipt."""
+"""Read installed facts from the package instead of assuming the last plan succeeded."""
 
 import json
 from pathlib import Path
 
+from npm.registry import PACKAGE, Release, decode
 
-def package_version(path: Path) -> str | None:
+
+def installed(path: Path) -> Release | None:
     try:
-        version = json.loads(path.read_text(encoding="utf-8")).get("version")
-    except (OSError, ValueError, AttributeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    return version if isinstance(version, str) else None
+    if not isinstance(data, dict) or data.get("name") != PACKAGE or not isinstance(data.get("version"), str):
+        return None
+    items = decode({"versions": {data["version"]: data}})
+    return items[0] if items else None

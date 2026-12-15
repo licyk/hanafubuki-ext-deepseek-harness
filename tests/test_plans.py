@@ -12,6 +12,7 @@ from instances import layout, plans, spec
 from node import release as node_release
 from node.index import releases
 from node.platforms import Target
+from npm.registry import decode
 from tests.support import FIXTURES
 
 INDEX = json.loads((FIXTURES / "node-index.json").read_text(encoding="utf-8"))
@@ -20,7 +21,7 @@ SHASUMS = (FIXTURES / "node-v24.11.0-SHASUMS256.txt").read_text(encoding="utf-8"
 
 class ValuesTest(unittest.TestCase):
     def test_accepted_values(self) -> None:
-        for version in ("latest", "next", "alpha", "0.2.2", "0.2.2-rc.1", None, ""):
+        for version in ("0.2.2", "0.2.2-rc.1", None, ""):
             for node in ("24", "v24", "26", "lts", "LTS", "latest", "24.9.0", "24.11.0", None, " 24 "):
                 with self.subTest(version=version, node=node):
                     self.assertEqual(spec.issues({"version": version, "nodeVersion": node}), {})
@@ -29,21 +30,14 @@ class ValuesTest(unittest.TestCase):
         cases = {
             ("-g", "24"): {"version": "version"},
             ("{param.x}", "24"): {"version": "version"},
-            ("latest", "22"): {"nodeVersion": "nodeTooOld"},
-            ("latest", "24.8.9"): {"nodeVersion": "nodeTooOld"},
-            ("latest", "24.x"): {"nodeVersion": "nodeVersion"},
-            ("latest", "current"): {"nodeVersion": "nodeVersion"},
+            ("latest", "22"): {"version": "version"},
+            ("next", "24.8.9"): {"version": "version"},
+            ("", "24.x"): {"nodeVersion": "nodeVersion"},
+            ("", "current"): {"nodeVersion": "nodeVersion"},
         }
         for (version, node), expected in cases.items():
             with self.subTest(version=version, node=node):
                 self.assertEqual(spec.issues({"version": version, "nodeVersion": node}), expected)
-
-    def test_versions_sort_by_precedence(self) -> None:
-        versions = ["0.2.2-rc.1", "0.2.10", "0.2.2", "0.2.2-alpha.3", "0.2.2-rc.10", "0.2.2-rc.2"]
-        self.assertEqual(
-            sorted(versions, key=spec.version_key),
-            ["0.2.2-alpha.3", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.10", "0.2.2", "0.2.10"],
-        )
 
 
 LINUX = layout.own("linux")
@@ -54,6 +48,7 @@ def components(core: Path, node: Path, core_external: bool = False, node_externa
 
 
 class PlanTest(unittest.TestCase):
+    package = decode({"versions": {"0.2.2": {}}})[0]
     release = node_release.with_digest(
         node_release.archive(
             next(x for x in releases(INDEX) if x.version.text == "24.11.0"), Target.for_platform("linux", "x64")
@@ -62,8 +57,10 @@ class PlanTest(unittest.TestCase):
     )
 
     def test_install_downloads_node_replacing_it_then_runs_npm(self) -> None:
-        steps = plans.install_steps(LINUX, {"version": "next", "nodeVersion": "24.11.0"}, self.release, "24.11.0")
-        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "write-file"])
+        steps = plans.install_steps(
+            LINUX, {"version": "0.2.2", "nodeVersion": "24.11.0"}, self.package, self.release, "24.11.0"
+        )
+        self.assertEqual([step["kind"] for step in steps], ["download", "write-file", "run", "run", "write-file"])
         self.assertEqual(
             steps[0],
             {
@@ -86,45 +83,35 @@ class PlanTest(unittest.TestCase):
                 "{component.core}",
                 "--no-fund",
                 "--no-audit",
-                "@deepseek-ai/dsh@next",
+                "--save-exact",
+                "@deepseek-ai/dsh@0.2.2",
             ],
         )
         self.assertEqual(steps[2]["cwd"], "{component.node}")
         # The registry is the instance's .npmrc, which the type's environment names.
-        self.assertEqual(steps[2]["env"], {})
-        self.assertEqual(steps[3]["path"], "{component.core}/hanafubuki-install.txt")
-        self.assertEqual(steps[3]["content"], "version=next\nnodeVersion=24.11.0\nnode=24.11.0\n")
+        self.assertEqual(steps[2].get("env", {}), {})
+        self.assertEqual(steps[4]["path"], "{component.core}/hanafubuki-install.txt")
+        self.assertEqual(steps[4]["content"], "version=0.2.2\nnodeVersion=24.11.0\nnode=24.11.0\n")
 
     def test_windows_runs_npm_from_node_root(self) -> None:
-        steps = plans.install_steps(layout.own("windows"), {}, self.release, "24.11.0")
+        steps = plans.install_steps(layout.own("windows"), {}, self.package, self.release, "24.11.0")
         self.assertEqual(
             steps[2]["command"][:2], ["{component.node}/node.exe", "{component.node}/node_modules/npm/bin/npm-cli.js"]
         )
-        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@latest")
+        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.2.2")
 
-    def test_a_plan_keeps_node_only_for_the_release_it_resolves_to(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            node = Path(directory) / "node"
-            (node / "bin").mkdir(parents=True)
-            (node / "bin" / "node").write_text("")
-            marker = plans.Marker("latest", "24", "24.11.0")
-            program = LINUX.path(LINUX.node, components(Path(directory) / "core", node))
-            self.assertTrue(plans.keeps_node(marker, "24.11.0", program, []))
-            # `24` now resolves to a newer 24.x: the update downloads it.
-            self.assertFalse(plans.keeps_node(marker, "24.22.3", program, []))
-            self.assertFalse(plans.keeps_node(None, "24.11.0", program, []))
-            self.assertFalse(plans.keeps_node(marker, "24.11.0", node / "node.exe", []))
-            # A reinstall the user asked to rebuild `node` empties it first.
-            self.assertFalse(plans.keeps_node(marker, "24.11.0", program, ["node"]))
-
-        kept = plans.install_steps(LINUX, {"version": "0.2.2"}, None, "24.11.0")
-        self.assertEqual([step["kind"] for step in kept], ["write-file", "run", "write-file"])
-        self.assertIn("node=24.11.0\n", kept[2]["content"])
+    def test_keep_node_verifies_before_committing(self) -> None:
+        kept = plans.install_steps(LINUX, {}, self.package, None, "24.11.0")
+        self.assertEqual([step["kind"] for step in kept], ["write-file", "run", "run", "write-file"])
+        self.assertEqual(kept[2]["command"][-2:], ["0.2.2", "24.11.0"])
+        self.assertIn("node=24.11.0\n", kept[-1]["content"])
 
     def test_npmrc_holds_the_registry_and_text_the_backend_did_not_write_stays_literal(self) -> None:
-        steps = plans.install_steps(LINUX, {}, self.release, "24.11.0", registry="https://mirror.example/{x}")
+        steps = plans.install_steps(
+            LINUX, {}, self.package, self.release, "24.11.0", registry="https://mirror.example/{x}"
+        )
         self.assertTrue(steps[1]["content"].endswith("\nregistry=https://mirror.example/{{x}}\n"))
-        plain = plans.install_steps(LINUX, {}, self.release, "24.11.0")[1]["content"]
+        plain = plans.install_steps(LINUX, {}, self.package, self.release, "24.11.0")[1]["content"]
         self.assertNotIn("registry=", plain)
         self.assertTrue(plain.startswith("# "))
 
@@ -168,7 +155,8 @@ class PlanTest(unittest.TestCase):
             ("linux", "{component.core}/bin/node", "{component.core}/lib/node_modules/npm/bin/npm-cli.js"),
             ("windows", "{component.core}/node.exe", "{component.core}/node_modules/npm/bin/npm-cli.js"),
         ):
-            [step] = plans.global_install_steps(layout.global_prefix(platform), {"version": "0.2.2"})
+            step, verify = plans.global_install_steps(layout.global_prefix(platform), self.package, "26.0.0")
+            self.assertEqual(verify["command"][-1], "26.0.0")
             self.assertEqual(
                 step["command"],
                 [
@@ -180,12 +168,13 @@ class PlanTest(unittest.TestCase):
                     "{component.core}",
                     "--no-fund",
                     "--no-audit",
+                    "--save-exact",
                     "@deepseek-ai/dsh@0.2.2",
                 ],
             )
             self.assertEqual(step["cwd"], "{component.core}")
             # Nothing is written in the user's prefix, and npm reads the user's configuration.
-            self.assertEqual(step["env"], {})
+            self.assertEqual(step.get("env", {}), {})
 
 
 class LayoutTest(unittest.TestCase):

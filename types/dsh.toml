@@ -11,10 +11,6 @@ preview = "images/preview.png"
 # may be a Node.js of the user's (the Paths panel's "use an existing one"):
 # its program is `bin/node` (`node.exe` on Windows), npm beside it, and no
 # plan downloads into it.
-#
-# `nodeVersion` is an install parameter, so the maintenance panel's install
-# form is where the Node.js version changes (with `core` to rebuild it now);
-# the versions page only reports which Node.js runs.
 components = [
   { name = "core", label = { key = "ext.io.github.licyk.deepseek-harness.components.core" } },
   { name = "node", label = { key = "ext.io.github.licyk.deepseek-harness.components.node" }, external = "allowed", executable = { unix = "bin/node", windows = "node.exe" }, rebuildable = true },
@@ -47,31 +43,40 @@ npm_config_globalconfig = "{component.node}/etc/npmrc"
 npm_config_prefix = "{component.core}"
 npm_config_cache = "{instance.root}/.npm-cache"
 npm_config_update_notifier = "false"
-DSH_HOME = "{instance.root}/dsh-home"
+DSH_HOME = { value = "{instance.root}/dsh-home", whenSetting = "useInstanceHome" }
 DSH_AGENTS_HOME = "{instance.root}/agents-home"
 
 [[install.parameters]]
 name = "version"
-kind = "text"
+kind = "select"
+optionsSource = "dshVersions"
+clearOnUpdate = true
+options = [{ value = "", label = { en = "Latest stable", zh = "最新正式版" } }]
 label = { key = "ext.io.github.licyk.deepseek-harness.parameters.version" }
 help = { key = "ext.io.github.licyk.deepseek-harness.parameters.versionHelp" }
-default = "latest"
+default = ""
 
 [[install.parameters]]
 name = "nodeVersion"
-kind = "text"
+kind = "select"
+optionsSource = "nodeVersions"
+options = [
+  { value = "", label = { en = "Default (LTS)", zh = "默认（LTS）" } },
+  { value = "lts", label = { en = "lts", zh = "lts" } },
+  { value = "latest", label = { en = "latest", zh = "latest" } },
+]
 label = { key = "ext.io.github.licyk.deepseek-harness.parameters.nodeVersion" }
 help = { key = "ext.io.github.licyk.deepseek-harness.parameters.nodeVersionHelp" }
-default = "24"
-advanced = true
+default = ""
 
 [management]
 # `update-check`: the application's update check (daily, and the card's
 # button) asks the backend (`provider.checkUpdate`).
 # `copy-user-home`: copies `~/.dsh` and `~/.agents` into the instance's homes.
-# Every operation is the maintenance panel's and the versions page's; none of
-# them changes the Node.js version, which the install form's `nodeVersion` is.
 operations = ["update", "terminal", "update-check", "copy-user-home"]
+
+[management.forms.copy-user-home]
+confirm = { en = "Copy missing files from ~/.dsh and ~/.agents to this stopped instance? They may contain private credentials and sessions. Existing files are kept.", zh = "确定将 ~/.dsh 和 ~/.agents 中缺失的文件复制到此已停止的实例？其中可能包含凭据和会话。已有文件会保留。" }
 
 [[servers]]
 role = "web"

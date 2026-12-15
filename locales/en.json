@@ -10,20 +10,21 @@
   },
   "parameters": {
     "version": "dsh version",
-    "versionHelp": "An npm dist-tag (latest, next, alpha) or an exact version such as 0.2.2.",
+    "versionHelp": "Leave empty for the latest stable release. If none exists, manually choose a preview.",
     "nodeVersion": "Node.js version",
-    "nodeVersionHelp": "A major version (24), lts, latest, or an exact version such as 24.9.1; an update picks the newest release it names. dsh needs Node.js 24.9.0 or later. Not used when Node.js is one of yours."
+    "nodeVersionHelp": "Default and lts choose the newest compatible LTS. latest may include a preview. The list loads automatically."
   },
   "settings": {
     "npmRegistry": "npm registry",
     "npmRegistryHelp": "The registry installs and the version list use, such as https://registry.npmmirror.com. Empty: https://registry.npmjs.org.",
     "nodeMirror": "Node.js download mirror",
-    "nodeMirrorHelp": "Where Node.js releases are downloaded from, such as https://cdn.npmmirror.com/binaries/node. Empty: https://nodejs.org/dist."
+    "nodeMirrorHelp": "Where Node.js releases are downloaded from, such as https://cdn.npmmirror.com/binaries/node. Empty: https://nodejs.org/dist.",
+    "useInstanceHome": "Use an isolated DSH_HOME for each instance",
+    "useInstanceHomeHelp": "Each managed instance uses its own dsh-home. Turn off to inherit the system configuration. DSH_AGENTS_HOME stays isolated. Reopen services and terminals to apply. No files are moved."
   },
   "issues": {
-    "version": "Use an npm dist-tag (latest, next, alpha) or an exact version such as 0.2.2.",
-    "nodeVersion": "Use a major version (24 or later), lts, latest, or an exact version such as 24.9.1.",
-    "nodeTooOld": "dsh needs Node.js 24.9.0 or later."
+    "version": "Choose a complete published version, or leave empty to track stable releases.",
+    "nodeVersion": "Choose a published Node.js version, lts or latest."
   },
   "frame": {
     "versions": "dsh",
@@ -54,7 +55,6 @@
     "running": "Stop the instance before switching versions.",
     "requestedNode": "Requested Node.js",
     "node": "Node.js",
-    "unknown": "Unknown",
     "nodeOwn": "your own ({version})",
     "nodeFromInstall": "— (install form)",
     "nodeManaged": "Node.js {version}, downloaded by this extension.",
@@ -73,20 +73,24 @@
   },
   "notices": {
     "nodeUnreadable": "The Node.js you chose does not answer `--version`: {program}. Choose a folder whose bin/node (node.exe on Windows) runs, or the managed Node.js, in the instance's Paths.",
-    "nodeOwnTooOld": "The Node.js you chose is {version} ({program}); dsh needs 24.9.0 or later. Choose a newer one, or the managed Node.js, in the instance's Paths.",
     "npmMissing": "The Node.js you chose ({program}) has no npm at {npm}, where its own npm lies in a Node.js release. Choose one with its npm, or the managed Node.js, in the instance's Paths.",
-    "copyTitle": "Copying ~/.dsh into the instance",
-    "copyStarted": "Copying ~/.dsh and ~/.agents into the instance's home. Files it already has are kept.",
-    "copyDone": "Copied {count} files from ~/.dsh and ~/.agents into the instance's home.",
-    "copyFailed": "Copying ~/.dsh into the instance's home failed: {error}",
     "copyRunning": "Stop the instance before copying ~/.dsh into it.",
     "copyNothing": "There is no ~/.dsh or ~/.agents to copy.",
-    "copyBusy": "~/.dsh is already being copied into this instance.",
-    "copySkipped": "{count} could not be copied (a link Windows does not let it make, or a file in use) and were left out.",
     "legacyGlobal": "This instance is a global npm install ({prefix}) that an earlier version attached as an isolated DeepSeek Harness; Hanafubuki will not plan for it. Delete its record only (Delete record only keeps every file), then scan the folder again: it is attached as DeepSeek Harness (global npm install).",
-    "copyGlobal": "A global npm install uses your ~/.dsh: there is nothing to copy into it.",
+    "copyGlobal": "Configuration import requires an isolated DSH_HOME on a managed instance.",
     "notInstalled": "DeepSeek Harness is not installed in this instance yet.",
-    "noDistTag": "The npm registry names no version for the tag `{tag}`."
+    "copyResult": "Configuration import completed. See the task log for file counts.",
+    "noStable": "No stable release yet. Choose a preview manually.",
+    "alreadyCurrent": "No newer stable release is available.",
+    "missingVersion": "Read the installed dsh version before updating. Use reinstall to repair it.",
+    "withdrawn": "{value} is unavailable. Select a published version again.",
+    "invalidRange": "Invalid Node.js requirement: {value}",
+    "engineMismatch": "Node.js {version} does not match {engine}. Choose a compatible runtime in Node.js or change both versions under Maintenance.",
+    "preview": "Preview",
+    "stable": "Stable",
+    "noNpm": "No bundled npm",
+    "noPlatform": "No {platform} archive",
+    "requiresNode": "Requires Node.js {engine}"
   },
   "globalType": {
     "name": "DeepSeek Harness (global npm install)",

@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from instances.layout import Layout
-from instances.spec import dsh_version, node_version
+from instances.spec import selected
 from node.release import NodeRelease
+from npm.registry import Release
 
-PACKAGE = "@deepseek-ai/dsh"
 # Written last by every install and update of the extension's own layout, so
 # it names what is installed.
 MARKER = "hanafubuki-install.txt"
@@ -41,30 +41,16 @@ def read_marker(core: Path) -> Marker | None:
     """The marker an install wrote in ``core``; ``None`` when there is none."""
     try:
         lines = (core / MARKER).read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except (OSError, UnicodeError):
         return None
     fields = dict(line.split("=", 1) for line in lines if "=" in line)
     return Marker(fields.get("version", ""), fields.get("nodeVersion", ""), fields.get("node", ""))
 
 
-def keeps_node(marker: Marker | None, release: str, node_program: Path, recreated: list[str]) -> bool:
-    """Whether a plan leaves the instance's Node.js as it is.
-
-    It does when the instance already holds exactly this release (the marker
-    records what an install got, so an update of ``24`` still downloads a
-    newer 24.x once the index lists one) and the user did not ask a reinstall
-    to rebuild ``node``: the host empties a component named in
-    ``recreateComponents`` before it runs the steps, so nothing would be left
-    to keep.
-    """
-    if "node" in recreated or not node_program.is_file():
-        return False
-    return marker is not None and marker.node == release
-
-
 def install_steps(
     layout: Layout,
     values: dict[str, object],
+    package: Release,
     node: NodeRelease | None,
     node_text: str,
     registry: str = "",
@@ -99,8 +85,9 @@ def install_steps(
     # The type's environment points npm's user configuration here, never at
     # the user's ~/.npmrc. Writing it creates `core` on a first install.
     steps.append({"kind": "write-file", "path": f"{{component.core}}/{NPMRC}", "content": literal(npmrc(registry))})
-    steps.append(_npm_install(layout, [], values, {}, cwd="{component.node}"))
-    marker = Marker(dsh_version(values), node_version(values), node_text)
+    steps.append(_npm_install(layout, package))
+    steps.append(_verify(layout, package, node_text))
+    marker = Marker(package.version.text, selected(values, "nodeVersion"), node_text)
     steps.append({"kind": "write-file", "path": f"{{component.core}}/{MARKER}", "content": literal(marker.text())})
     return steps
 
@@ -111,13 +98,8 @@ def npmrc(registry: str) -> str:
     return text + (f"registry={registry}\n" if registry else "")
 
 
-def global_install_steps(layout: Layout, values: dict[str, object]) -> list[dict[str, Any]]:
-    """A global prefix's plan: dsh with the prefix's own npm, globally; Node.js and the prefix are left as they are.
-
-    Nothing is written in the user's prefix, and npm reads the user's own
-    configuration (the type sets none).
-    """
-    return [_npm_install(layout, ["--global"], values, {}, cwd="{component.core}")]
+def global_install_steps(layout: Layout, package: Release, node_text: str) -> list[dict[str, Any]]:
+    return [_npm_install(layout, package), _verify(layout, package, node_text)]
 
 
 def launch_command(layout: Layout) -> dict[str, Any]:
@@ -142,8 +124,28 @@ def literal(text: str) -> str:
     return text.replace("{", "{{").replace("}", "}}")
 
 
-def _npm_install(
-    layout: Layout, options: list[str], values: dict[str, object], env: dict[str, str], cwd: str
-) -> dict[str, Any]:
-    command = [layout.node, layout.npm, "install", *options, "--prefix", "{component.core}", "--no-fund", "--no-audit"]
-    return {"kind": "run", "command": [*command, f"{PACKAGE}@{dsh_version(values)}"], "cwd": cwd, "env": env}
+def _npm_install(layout: Layout, package: Release) -> dict[str, Any]:
+    command = [layout.node, layout.npm, "install"]
+    if layout.global_prefix:
+        command.append("--global")
+    command.extend(["--prefix", "{component.core}", "--no-fund", "--no-audit", "--save-exact", package.specifier])
+    return {
+        "kind": "run",
+        "command": command,
+        "cwd": "{component.core}" if layout.global_prefix else "{component.node}",
+    }
+
+
+def _verify(layout: Layout, package: Release, node_text: str) -> dict[str, Any]:
+    return {
+        "kind": "run",
+        "command": [
+            layout.node,
+            "{extension.root}/launcher/verify.mjs",
+            layout.npm,
+            layout.dsh_prefix,
+            package.version.text,
+            node_text,
+        ],
+        "cwd": "{component.core}",
+    }
