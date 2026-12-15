@@ -47,7 +47,10 @@ class Remote:
         path = self.path(source, url)
         with self.locks[source]:
             if not refresh and path.is_file() and (max_age is None or time.time() - path.stat().st_mtime < max_age):
-                return decode(path)
+                try:
+                    return decode(path)
+                except (ValueError, OSError):
+                    pass
             partial = path.with_suffix(".part")
             try:
                 self.cache.mkdir(parents=True, exist_ok=True)
@@ -61,7 +64,10 @@ class Remote:
                 return value
             except (RpcError, OSError, ValueError) as error:
                 if not refresh and path.is_file():
-                    return decode(path)
+                    try:
+                        return decode(path)
+                    except (ValueError, OSError):
+                        pass
                 if isinstance(error, RpcError):
                     raise
                 raise RpcError(REQUEST_FAILED, f"Cannot load {source}: {error}") from error

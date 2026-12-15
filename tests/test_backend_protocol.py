@@ -250,6 +250,27 @@ class BackendProtocolTest(unittest.TestCase):
             self.assertEqual(reply["result"]["issues"], {})
         self.assertFalse(self.host.fetched)
 
+    def test_cache_damage_and_invalid_mirrors_do_not_block_local_status(self) -> None:
+        self.install_dsh("0.3.0")
+        before = self.options("dshVersions")
+        cache = next((self.directory / "data" / "cache").glob("registry-*"))
+        cache.write_text("{", encoding="utf-8")
+        self.assertEqual(self.status()["installed"], "0.3.0")
+        self.assertEqual(self.options("dshVersions"), before)
+        self.assertEqual(len(self.host.fetched), 2)
+        self.host.settings = {"npmRegistry": "file:///tmp/npm", "nodeMirror": "https://a:b@mirror.test"}
+        self.assertEqual(self.status()["installed"], "0.3.0")
+        reply = self.host.request(
+            "ui.panel.query", {"panel": "overview", "block": "runtime", "context": {"instanceId": "dsh-1"}}
+        )
+        self.assertIn("result", reply)
+        for source in ("dshVersions", "nodeVersions"):
+            response = self.host.request(
+                "provider.installOptions", {"type": TYPE_ID, "source": source, "values": {}, "refresh": True}
+            )
+            self.assertEqual(response["error"]["code"], -32602)
+        self.assertEqual(len(self.host.fetched), 2)
+
     def test_full_catalogues_are_sorted_and_share_downloads_with_management(self):
         items = self.options("dshVersions")
         self.assertEqual([o["value"] for o in items], ["0.4.0-rc.1", "0.3.0", "0.2.2"])

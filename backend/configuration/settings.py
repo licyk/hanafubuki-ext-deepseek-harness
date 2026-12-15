@@ -1,6 +1,7 @@
 """Read extension settings once per request, including immediately after a settings change."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,14 +29,16 @@ def origin(value: object, default: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    registry: str
-    mirror: str
-    isolate: bool
+    values: dict[str, Any]
 
-    @classmethod
-    def from_values(cls, values: dict[str, Any]) -> "Settings":
-        return cls(
-            origin(values.get("npmRegistry"), DEFAULT_REGISTRY),
-            origin(values.get("nodeMirror"), DEFAULT_MIRROR),
-            values.get("useInstanceHome", True) is not False,
-        )
+    @cached_property
+    def registry(self) -> str:
+        return origin(self.values.get("npmRegistry"), DEFAULT_REGISTRY)
+
+    @cached_property
+    def mirror(self) -> str:
+        return origin(self.values.get("nodeMirror"), DEFAULT_MIRROR)
+
+    @property
+    def isolate(self) -> bool:
+        return self.values.get("useInstanceHome", True) is not False

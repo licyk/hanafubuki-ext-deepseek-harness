@@ -28,7 +28,7 @@ class Context:
     @classmethod
     def read(cls, host: Host, remote: Remote) -> Context:
         info = host.call("host.info")
-        settings = Settings.from_values(host.call("settings.get").get("values", {}))
+        settings = Settings(host.call("settings.get").get("values", {}))
         return cls(host, info["platform"], info.get("locale", "en"), Sources(host, remote, settings))
 
     def message(self, key: str, **values: Any) -> str:

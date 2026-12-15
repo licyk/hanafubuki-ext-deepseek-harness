@@ -25,19 +25,24 @@ class Sources:
     settings: Settings
 
     def packages(self, *, refresh: bool = False, cached: bool = False) -> Catalog | None:
-        url = self.settings.registry + "/@deepseek-ai%2Fdsh"
-        if cached:
-            path = self.remote.path("registry", url)
-            if not path.is_file():
+        try:
+            registry = self.settings.registry
+        except RpcError:
+            if cached:
                 return None
+            raise
+        url = registry + "/@deepseek-ai%2Fdsh"
+        if cached:
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+                data = json.loads(self.remote.path("registry", url).read_text(encoding="utf-8"))
             except (ValueError, OSError):
                 return None
         else:
-            data = self._document("registry", url, 600, refresh, self.settings.registry != DEFAULT_REGISTRY)
+            data = self._document("registry", url, 600, refresh, registry != DEFAULT_REGISTRY)
         result = decode(data)
         if not result:
+            if cached:
+                return None
             raise RpcError(REQUEST_FAILED, "The npm registry returned no valid versions of @deepseek-ai/dsh.")
         return Catalog(result)
 
