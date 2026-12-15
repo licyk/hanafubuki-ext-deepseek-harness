@@ -105,7 +105,8 @@
     "stable": "Stable",
     "noNpm": "No bundled npm",
     "noPlatform": "No {platform} archive",
-    "requiresNode": "Requires Node.js {engine}"
+    "requiresNode": "Requires Node.js {engine}",
+    "latestStable": "Latest stable · {value}"
   },
   "globalType": {
     "name": "DeepSeek Harness (global npm install)",

@@ -61,9 +61,16 @@ def options(ctx: Context, type_id: str, source: str, values: dict[str, str], ref
         catalog = ctx.sources.catalog(refresh)
         # Leave dsh selectable even if a sibling selection would need a different Node.js.
         rows = packages(ctx, catalog.releases, None)
-        result = []
-        if not catalog.stable:
-            result.append({"value": "no-stable", "label": ctx.message("noStable"), "disabled": True})
+        # An empty value also arrives during discovery. Block the unavailable default
+        # in the wizard and enforce it in the plan, without blocking attachment.
+        stable = catalog.stable
+        result = [
+            {
+                "value": "",
+                "label": ctx.message("latestStable", value=stable.version.text) if stable else ctx.message("noStable"),
+                "disabled": stable is None,
+            }
+        ]
         for package in rows:
             channel = ctx.message("preview" if package["preview"] else "stable")
             result.append(choice(package, channel, "Node.js " + package["engine"] if package["engine"] else ""))

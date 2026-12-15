@@ -105,7 +105,8 @@
     "stable": "正式版",
     "noNpm": "未提供 npm",
     "noPlatform": "缺少 {platform} 安装包",
-    "requiresNode": "需要 Node.js {engine}"
+    "requiresNode": "需要 Node.js {engine}",
+    "latestStable": "最新正式版 · {value}"
   },
   "globalType": {
     "name": "DeepSeek Harness（全局 npm 安装）",

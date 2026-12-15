@@ -272,7 +272,8 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(len(self.host.fetched), 2)
 
     def test_full_catalogues_are_sorted_and_share_downloads_with_management(self):
-        items = self.options("dshVersions")
+        default, *items = self.options("dshVersions")
+        self.assertEqual(default, {"value": "", "label": "最新正式版 · 0.3.0", "disabled": False})
         self.assertEqual([o["value"] for o in items], ["0.4.0-rc.1", "0.3.0", "0.2.2"])
         self.assertIn("预览版", items[0]["label"])
         self.assertIn("正式版", items[1]["label"])
@@ -293,11 +294,14 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(len(self.host.fetched), 2)
         self.assertFalse(any("SHASUMS" in u for u in self.host.fetched))
 
-    def test_preview_only_requires_manual_selection_at_creation_and_install(self):
+    def test_preview_only_blocks_automatic_install_but_not_rediscovery(self):
         self.host.versions = {"0.4.0-rc.1": {}}
-        self.assertIn("暂无正式版", self.options("dshVersions")[0]["label"])
+        default = self.options("dshVersions")[0]
+        self.assertIn("暂无正式版", default["label"])
+        self.assertTrue(default["disabled"])
+        self.assertEqual(default["value"], "")
         reply = self.host.request("provider.validateSpec", {"type": TYPE_ID, "values": {}})
-        self.assertIn("暂无正式版", reply["result"]["issues"]["version"])
+        self.assertEqual(reply["result"]["issues"], {})
         reply = self.host.request(
             "provider.installPlan", {"type": TYPE_ID, "kind": "install", "instance": self.instance, "values": {}}
         )

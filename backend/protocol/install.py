@@ -26,8 +26,6 @@ def validate(ctx: Context, type_id: str, values: dict[str, Any], instance: dict[
     data = ctx.sources.packages(cached=True)
     selection = spec.selected(values, "version")
     selected = data.find(selection) if selection and data else data.stable if data else None
-    if data and not selection and not data.stable and instance is None:
-        result["version"] = ctx.message("noStable")
     if selected and not selected.usable:
         result["version"] = ctx.message("invalidRange", value=selected.engine)
     parts = layout.components(instance)

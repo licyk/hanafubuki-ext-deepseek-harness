@@ -51,7 +51,6 @@ name = "version"
 kind = "select"
 optionsSource = "dshVersions"
 clearOnUpdate = true
-options = [{ value = "", label = { en = "Latest stable", zh = "最新正式版" } }]
 label = { key = "ext.io.github.licyk.deepseek-harness.parameters.version" }
 help = { key = "ext.io.github.licyk.deepseek-harness.parameters.versionHelp" }
 default = ""
