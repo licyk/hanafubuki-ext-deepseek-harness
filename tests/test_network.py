@@ -1,40 +1,54 @@
-"""Against the real nodejs.org and npm registry; run with ``HFX_NETWORK_TESTS=1``."""
-
-from __future__ import annotations
+"""Read actual registry data only on opt-in. Do not pin today's release count or tags."""
 
 import json
 import os
-import unittest
 import urllib.request
 
-from instances import spec
-from node import release as node_release
+import pytest
 
-ONLINE = os.environ.get("HFX_NETWORK_TESTS") == "1"
+from node.index import releases
+from node.platforms import DEFAULT_MIRROR, Target
+from node.release import archive, shasums_url, with_digest
+from node.selector import resolve
+from npm.registry import DEFAULT_REGISTRY, decode
+from npm.releases import Catalog, SelectionError
+from npm.semver import satisfies
+
+pytestmark = pytest.mark.skipif(os.environ.get("HFX_NETWORK_TESTS") != "1", reason="set HFX_NETWORK_TESTS=1")
 
 
 def fetch(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=30) as response:
+    with urllib.request.urlopen(url, timeout=35) as response:
         return response.read()
 
 
-@unittest.skipUnless(ONLINE, "set HFX_NETWORK_TESTS=1 to reach nodejs.org and registry.npmjs.org")
-class NetworkTest(unittest.TestCase):
-    def test_latest_node_24_resolves_with_its_digest(self) -> None:
-        index = json.loads(fetch(f"{node_release.DEFAULT_MIRROR}/index.json"))
-        for platform, arch in (("linux", "x64"), ("macos", "arm64"), ("windows", "x64")):
-            release = node_release.select(index, "24", platform, arch)
-            self.assertGreaterEqual(spec.version_key(release.version)[:3], spec.MINIMUM_NODE)
-            shasums = fetch(node_release.shasums_url(release)).decode()
-            self.assertRegex(node_release.with_digest(release, shasums).sha256, r"^[0-9a-f]{64}$")
-        self.assertTrue(node_release.select(index, "lts", "linux", "x64").version)
+def test_node_platform_archives_match_public_checksums():
+    data = json.loads(fetch(f"{DEFAULT_MIRROR}/index.json"))
+    rows = releases(data)
+    assert len(rows) == len({r["version"] for r in data})
+    sums = {}
+    for platform, arch in (("linux", "x64"), ("macos", "arm64"), ("windows", "x64")):
+        target = Target.for_platform(platform, arch)
+        row = resolve(rows, "", target, "^24.22.3 || >=26.13.1", DEFAULT_MIRROR)
+        assert row.lts and row.npm
+        assert satisfies(row.version, "^24.22.3 || >=26.13.1")
+        spec = archive(row, target)
+        url = shasums_url(spec)
+        if url not in sums:
+            sums[url] = fetch(url).decode()
+        assert len(with_digest(spec, sums[url]).sha256) == 64
 
-    def test_dsh_dist_tags(self) -> None:
-        document = json.loads(fetch("https://registry.npmjs.org/@deepseek-ai%2Fdsh"))
-        self.assertIn("latest", document["dist-tags"])
-        self.assertIn(document["dist-tags"]["latest"], document["versions"])
-        self.assertEqual(spec.issues({"version": document["dist-tags"]["latest"]}), {})
 
-
-if __name__ == "__main__":
-    unittest.main()
+def test_dsh_releases_are_independent_of_tags():
+    document = json.loads(fetch(f"{DEFAULT_REGISTRY}/@deepseek-ai%2Fdsh"))
+    catalog = Catalog(decode(document))
+    assert catalog.releases
+    assert all(row.usable for row in catalog.releases)
+    assert len(catalog.releases) == len(document["versions"])
+    preview = next(row for row in catalog.releases if row.version.preview)
+    assert catalog.resolve(preview.version.text) == preview
+    if catalog.stable:
+        assert not catalog.resolve("").version.preview
+    else:
+        with pytest.raises(SelectionError, match="noStable"):
+            catalog.resolve("")

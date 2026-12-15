@@ -25,7 +25,10 @@ from configuration.copied import HomeCopies
 from instances import layout, plans, spec
 from instances.layout import Components, Layout
 from node import release as node_release
+from node.index import releases
+from node.platforms import DEFAULT_MIRROR, ReleaseError, Target
 from node.probe import node_version
+from node.selector import resolve
 from npm.installed import package_version
 from shared.locale import locale_strings, page_strings
 from shared.remote import Remote
@@ -365,17 +368,18 @@ class Backend(Handler):
         host.emit_frame("configuration", "home-copied", payload)
 
     def _node_release(self, host: Host, node_spec: str, platform: str) -> node_release.NodeRelease:
-        mirror = (self._settings(host)["nodeMirror"] or node_release.DEFAULT_MIRROR).rstrip("/")
+        mirror = (self._settings(host)["nodeMirror"] or DEFAULT_MIRROR).rstrip("/")
         remote = self._remote(host)
         index = remote.json(f"{mirror}/index.json", f"node-index-{_digest(mirror)}.json", INDEX_MAX_AGE)
         try:
-            libc = node_release.machine_libc() if platform == "linux" else "glibc"
-            release = node_release.select(index, node_spec, platform, node_release.machine_arch(), mirror, libc)
+            target = Target.current(platform)
+            row = resolve(releases(index), node_spec, target, None, mirror)
+            release = node_release.archive(row, target, mirror)
             shasums = remote.text(
-                node_release.shasums_url(release, mirror), f"node-v{release.version}-{_digest(mirror)}.sha256sums"
+                node_release.shasums_url(release), f"node-v{release.version}-{_digest(mirror)}.sha256sums"
             )
             return node_release.with_digest(release, shasums)
-        except node_release.ReleaseError as error:
+        except ReleaseError as error:
             raise RpcError(REQUEST_FAILED, str(error)) from error
 
     def _own_layout(self, host: Host, parts: Components, platform: str) -> Layout:

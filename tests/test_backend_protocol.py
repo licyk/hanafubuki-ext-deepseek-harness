@@ -13,13 +13,13 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from node import release as node_release
+from node.platforms import machine_arch
 from tests.guest_host import ExtensionGuest
 from tests.support import FIXTURES, ROOT, TYPE_ID
 
 GLOBAL_TYPE_ID = "io.github.licyk.deepseek-harness:dsh-global"
 
-ARCH = node_release.machine_arch()
+ARCH = machine_arch()
 NO_SHELL_NODE = unittest.skipIf(sys.platform == "win32", "the fake node is a shell script")
 
 
