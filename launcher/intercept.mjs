@@ -27,20 +27,27 @@ const channel = process.env.HFX_DSH_OPEN_CHANNEL;
 const prefix = process.env.HFX_DSH_PREFIX; // dsh's npm prefix: `core`
 
 if (channel && prefix && typeof nodeModule.registerHooks === "function") {
-  const fold = (url) => (process.platform === "win32" ? url.toLowerCase() : url);
-  const scope = fold(pathToFileURL(prefix.endsWith(sep) ? prefix : prefix + sep).href);
+  const fold = (url) =>
+    process.platform === "win32" ? url.toLowerCase() : url;
+  const scope = fold(
+    pathToFileURL(prefix.endsWith(sep) ? prefix : prefix + sep).href,
+  );
   const stub = new URL("./open-stub.mjs", import.meta.url).href;
   // The `open` package's entry: a file directly in a `node_modules/open/` under dsh's prefix.
   const isOpenEntry = (url) => {
     const folded = fold(url);
-    return folded.startsWith(scope) && /\/node_modules\/open\/[^/]+\.js$/.test(folded);
+    return (
+      folded.startsWith(scope) &&
+      /\/node_modules\/open\/[^/]+\.js$/.test(folded)
+    );
   };
 
   nodeModule.registerHooks({
     resolve(specifier, context, nextResolve) {
       const resolved = nextResolve(specifier, context);
       // The stub imports the real package for what it does not intercept.
-      if (context.parentURL?.startsWith(stub) || !isOpenEntry(resolved.url)) return resolved;
+      if (context.parentURL?.startsWith(stub) || !isOpenEntry(resolved.url))
+        return resolved;
       return {
         url: `${stub}?original=${encodeURIComponent(resolved.url)}`,
         format: "module",
@@ -56,24 +63,34 @@ function watchUrlLine() {
   const write = process.stdout.write;
   let pending = "";
   process.stdout.write = function (chunk, ...rest) {
-    pending += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    const lines = pending.split("\n");
-    pending = lines.pop().slice(-4096);
-    for (const line of lines) {
-      const match = /^dsh web: (https?:\/\/\S+)/.exec(line.trim());
-      if (match) {
-        report("printed", match[1]);
-        process.stdout.write = write;
-        break;
-      }
-    }
-    return write.call(this, chunk, ...rest);
+    const held = pending;
+    const text =
+      pending +
+      (typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    const end = text.lastIndexOf("\n") + 1;
+    const tail = text.slice(end);
+    // A ready line can span writes. Hold just that line so no prefix of its
+    // login token reaches the executor's output before we see the newline.
+    pending =
+      tail && ("dsh web: ".startsWith(tail) || tail.startsWith("dsh web: "))
+        ? tail
+        : "";
+    const output = text
+      .slice(0, text.length - pending.length)
+      .replace(/^dsh web: (https?:\/\/\S+)/gm, (_, url) => {
+        report("printed", url);
+        return "dsh web: " + url.split(/[?#]/, 1)[0];
+      });
+    return write.call(this, !held && output === text ? chunk : output, ...rest);
   };
 }
 
 function report(kind, url) {
   try {
-    appendFileSync(channel, `${JSON.stringify({ kind, url, pid: process.pid })}\n`);
+    appendFileSync(
+      channel,
+      `${JSON.stringify({ kind, url, pid: process.pid })}\n`,
+    );
   } catch {
     // The launcher is gone; nothing reads the channel any more.
   }

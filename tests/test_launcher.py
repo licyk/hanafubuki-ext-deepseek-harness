@@ -197,6 +197,7 @@ class LauncherTest(unittest.TestCase):
 
         output, errors = self.stop()
         self.assertIn("dsh web: http://127.0.0.1:4601/", output)
+        self.assertNotIn("fake-token-", output + errors)
         self.assertIn("(from its opener)", errors)
         self.assertFalse(self.browser.exists())
         with self.assertRaises(ProcessLookupError):

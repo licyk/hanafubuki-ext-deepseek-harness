@@ -64,6 +64,21 @@ class InterceptTest(unittest.TestCase):
         self.assertEqual(kinds, {"printed": url, "open": url})
         self.assertEqual(self.browser_log(), [])
 
+    def test_split_web_addresses_are_only_delivered_in_full_to_the_launcher(self) -> None:
+        script = r"""
+        process.stdout.write("before\ndsh we");
+        process.stdout.write("b: http://127.0.0.1:4567/?token=top");
+        process.stdout.write("secret\n");
+        console.log("dsh web: http://127.0.0.1:4567/#hidden");
+        console.log("after");
+        """
+        result = self.run_node("-e", script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout, "before\ndsh web: http://127.0.0.1:4567/\ndsh web: http://127.0.0.1:4567/\nafter\n"
+        )
+        self.assertEqual(self.entries()[0]["url"], "http://127.0.0.1:4567/?token=topsecret")
+
     def test_a_global_install_nests_open_in_dsh(self) -> None:
         # `npm install --global` keeps each package's dependencies in its own node_modules.
         prefix = self.directory / "global" / "lib"

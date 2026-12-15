@@ -181,7 +181,11 @@ class _Reporter:
             if url in self._reported:
                 return
             self._reported.add(url)
-        print(f"launcher: dsh web UI at {url.split('?', 1)[0]} (from its {source})", file=sys.stderr, flush=True)
+        print(
+            f"launcher: dsh web UI at {url.split('?', 1)[0].split('#', 1)[0]} (from its {source})",
+            file=sys.stderr,
+            flush=True,
+        )
         if self._client is not None and not self._client.emit_event("browser.open", {"url": url}):
             print("launcher: the broker refused the address", file=sys.stderr, flush=True)
 
