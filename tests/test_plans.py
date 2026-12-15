@@ -8,10 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import layout
-import node_release
-import plans
-import spec
+from instances import layout, plans, spec
+from node import release as node_release
 from tests.support import FIXTURES
 
 INDEX = json.loads((FIXTURES / "node-index.json").read_text(encoding="utf-8"))

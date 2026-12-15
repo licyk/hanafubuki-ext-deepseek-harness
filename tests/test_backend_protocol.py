@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-import node_release
+from node import release as node_release
 from tests.guest_host import ExtensionGuest
 from tests.support import FIXTURES, ROOT, TYPE_ID
 

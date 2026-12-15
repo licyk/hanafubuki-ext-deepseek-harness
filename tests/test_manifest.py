@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import layout
+from instances import layout
 from tests.support import ROOT
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -298,6 +298,12 @@ class PackageTest(unittest.TestCase):
             "schemas/settings.json",
             "images/preview.png",
             "backend/main.py",
+            "backend/protocol/backend.py",
+            "backend/npm/installed.py",
+            "backend/node/probe.py",
+            "backend/shared/locale.py",
+            "backend/instances/layout.py",
+            "backend/configuration/home.py",
             "requirements.txt",
             "launcher/launch.py",
             "launcher/start-dsh.mjs",

@@ -7,8 +7,8 @@ import os
 import unittest
 import urllib.request
 
-import node_release
-import spec
+from instances import spec
+from node import release as node_release
 
 ONLINE = os.environ.get("HFX_NETWORK_TESTS") == "1"
 

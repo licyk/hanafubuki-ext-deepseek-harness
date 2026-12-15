@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import home
-from copied import HomeCopies
+from configuration import home
+from configuration.copied import HomeCopies
 
 
 class CopyTest(unittest.TestCase):

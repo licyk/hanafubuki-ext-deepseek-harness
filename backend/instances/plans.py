@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from layout import Layout
-from node_release import NodeRelease
-from spec import dsh_version, node_version
+from instances.layout import Layout
+from instances.spec import dsh_version, node_version
+from node.release import NodeRelease
 
 PACKAGE = "@deepseek-ai/dsh"
 # Written last by every install and update of the extension's own layout, so

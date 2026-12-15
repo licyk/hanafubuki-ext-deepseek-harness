@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from spec import MINIMUM_NODE, NodeSpec, parse_node_spec
+from instances.spec import MINIMUM_NODE, NodeSpec, parse_node_spec
 
 DEFAULT_MIRROR = "https://nodejs.org/dist"
 # nodejs.org builds no musl Node.js; this one does, for x64 and arm64.
