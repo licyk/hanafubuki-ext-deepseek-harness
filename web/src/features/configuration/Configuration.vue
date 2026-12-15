@@ -30,6 +30,11 @@ defineProps<{ page: Page; status: Status }>();
         label: 'DSH_AGENTS_HOME',
         value: status.agentsPath || page.t('agentsDefault'),
       },
+      { label: 'Node.js', value: status.nodePath },
+      {
+        label: page.t('registry'),
+        value: status.registry || page.t('unknown'),
+      },
       { label: page.t('sourcePath'), value: status.core },
     ]"
   />

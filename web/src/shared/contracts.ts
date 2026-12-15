@@ -11,6 +11,7 @@ export interface Status {
   nodeVersion: string | null;
   recordedNode: string | null;
   core: string;
+  registry: string | null;
   homePath: string | null;
   agentsPath: string | null;
   canCopyHome: boolean;

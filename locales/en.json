@@ -77,6 +77,7 @@
     "started": "Maintenance started. Follow the task for the result.",
     "stale": "Refresh failed. Showing the last successful result.",
     "previewHint": "Preview releases require a manual switch and can be unstable.",
+    "registry": "npm registry",
     "sourcePath": "Installation directory",
     "autoLts": "Follow LTS",
     "autoLatest": "Follow latest",

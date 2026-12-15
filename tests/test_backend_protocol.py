@@ -259,6 +259,7 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(self.options("dshVersions"), before)
         self.assertEqual(len(self.host.fetched), 2)
         self.host.settings = {"npmRegistry": "file:///tmp/npm", "nodeMirror": "https://a:b@mirror.test"}
+        self.assertIsNone(self.status()["registry"])
         self.assertEqual(self.status()["installed"], "0.3.0")
         reply = self.host.request(
             "ui.panel.query", {"panel": "overview", "block": "runtime", "context": {"instanceId": "dsh-1"}}
@@ -399,6 +400,8 @@ class BackendProtocolTest(unittest.TestCase):
     def test_cache_is_namespaced_and_manual_refresh_reports_failure(self):
         self.options("dshVersions")
         self.host.settings = {"npmRegistry": "https://registry.npmmirror.com"}
+        self.assertEqual(self.status()["registry"], "https://registry.npmmirror.com")
+        self.assertEqual(len(self.host.fetched), 1)
         self.options("dshVersions")
         self.assertEqual(len(self.host.fetched), 2)
         self.assertIn("npmmirror.com", self.host.fetched[-1])

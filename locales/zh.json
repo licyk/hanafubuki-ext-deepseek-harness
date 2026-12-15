@@ -77,6 +77,7 @@
     "started": "已启动维护，请在任务中心查看结果。",
     "stale": "刷新失败，当前显示上次成功读取的数据。",
     "previewHint": "预览版可能不稳定，仅能手动切换。",
+    "registry": "npm 源",
     "sourcePath": "安装目录",
     "autoLts": "跟踪 LTS",
     "autoLatest": "跟踪 latest",

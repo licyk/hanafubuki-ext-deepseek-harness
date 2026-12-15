@@ -32,6 +32,11 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
     package = installed(shape.path(shape.dsh_prefix, parts) / layout.PACKAGE_JSON)
     isolated = not shape.global_prefix and ctx.sources.settings.isolate
     source = "prefix" if shape.global_prefix else "own" if parts.node.external else "managed"
+    try:
+        registry = ctx.sources.settings.registry
+    except RpcError:
+        # Invalid mirror settings must not hide the local paths.
+        registry = None
     pin = spec.selected(values, "version")
     return {
         "instanceId": found["id"],
@@ -46,6 +51,7 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
         "nodeVersion": spec.selected(values, "nodeVersion") if source == "managed" else None,
         "recordedNode": marker.node if marker else None,
         "core": str(parts.core.path),
+        "registry": registry,
         "prefix": str(parts.core.path) if shape.global_prefix else None,
         "homePath": str(root / home.DSH_HOME) if isolated else None,
         "agentsPath": str(root / home.AGENTS_HOME) if not shape.global_prefix else None,

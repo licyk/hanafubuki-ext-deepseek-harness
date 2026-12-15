@@ -5,8 +5,20 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+from pykardia import Context
 from pykardia.hmr import GuestCommand, GuestProcess, ProcessGuest, Spawner
+from pykardia.hmr.action import HostAction, register_action
 from pykardia.hmr.guest import CallControl, Export, GuestHost
+
+
+class Answering(HostAction):
+    """The host side of `hanafubuki.host`: the test's own answers, synchronously."""
+
+    def __init__(self, answer: Callable) -> None:
+        self.answer = answer
+
+    def call(self, method: str, args: Any) -> Any:
+        return self.answer(method, args)
 
 
 class StartedChild(Spawner):
@@ -19,8 +31,9 @@ class StartedChild(Spawner):
 
 class ExtensionGuest(GuestHost):
     def __init__(self, child: subprocess.Popen[bytes], answer: Callable) -> None:
-        super().__init__(None, None)
-        self.answer = answer
+        context = Context.new()
+        register_action(context, "hanafubuki.host", Answering(answer))
+        super().__init__(context, None)
         self.child = child
         self.instance = ProcessGuest(GuestCommand(""), StartedChild(child), timeout=15).instantiate(self)
         try:
@@ -33,10 +46,6 @@ class ExtensionGuest(GuestHost):
 
     def provide(self, key: str, value: Any) -> None:
         assert key == "extension"
-
-    async def invoke_async(self, key: str, method: str, args: Any) -> Any:
-        assert key == "hanafubuki.host"
-        return self.answer(method, args)
 
     def call(self, method: str, params: Any = None) -> dict[str, Any]:
         payload = {"key": "extension", "method": method, "args": params or {}}
