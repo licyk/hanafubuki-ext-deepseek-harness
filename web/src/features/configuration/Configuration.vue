@@ -1,54 +1,69 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import {
   DescriptionList,
-  DetailSummary,
   InfoBar,
+  RefreshButton,
+  SectionShell,
   StatusBadge,
 } from "@hanafubuki/extension-sdk/ui";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
-defineProps<{ page: Page; status: Status }>();
+import SectionNotices from "../../shared/SectionNotices.vue";
+
+const props = defineProps<{ page: Page; status: Status }>();
+
+const global = computed(() => props.status.nodeSource === "prefix");
+
+const rows = computed(() => {
+  const { page, status } = props;
+  return [
+    { label: "DSH_HOME", value: status.homePath || page.t("system") },
+    {
+      label: "DSH_AGENTS_HOME",
+      value: status.agentsPath || page.t("agentsDefault"),
+    },
+    { label: "Node.js", value: status.nodePath },
+    {
+      label: page.t("registry"),
+      value: status.registry || page.t("unknown"),
+    },
+    { label: page.t("sourcePath"), value: status.core },
+  ];
+});
 </script>
 <template>
-  <DetailSummary
+  <SectionShell
     :title="page.t('paths')"
-    :description="
-      page.t(status.nodeSource === 'prefix' ? 'nodeGlobal' : 'homeHelp')
-    "
+    :help="page.t(global ? 'nodeGlobal' : 'homeHelp')"
+    :loading="page.loading"
+    :error="page.error"
+    :has-content="!!page.status"
+    @retry="page.refresh(true)"
   >
-    <template #badges
-      ><StatusBadge :tone="status.homePath ? 'success' : 'neutral'">{{
+    <template #hint>
+      <StatusBadge :tone="status.homePath ? 'success' : 'neutral'">{{
         page.t(status.homePath ? "isolated" : "inherited")
-      }}</StatusBadge></template
-    >
-  </DetailSummary>
-  <DescriptionList
-    class="fact"
-    :rows="[
-      { label: 'DSH_HOME', value: status.homePath || page.t('system') },
-      {
-        label: 'DSH_AGENTS_HOME',
-        value: status.agentsPath || page.t('agentsDefault'),
-      },
-      { label: 'Node.js', value: status.nodePath },
-      {
-        label: page.t('registry'),
-        value: status.registry || page.t('unknown'),
-      },
-      { label: page.t('sourcePath'), value: status.core },
-    ]"
-  />
-  <div v-if="status.nodeSource !== 'prefix'" class="actions">
+      }}</StatusBadge>
+    </template>
+    <template #actions>
+      <RefreshButton
+        :busy="page.loading"
+        :disabled="page.busy || page.submitted"
+        :label="page.t('refresh')"
+        @click="page.refresh(true)"
+      />
     <button
+      v-if="!global"
       type="button"
-      class="btn btn-primary"
+      class="btn"
       :disabled="page.busy"
       @click="page.settings()"
     >
       {{ page.t("settings") }}
     </button>
     <button
-      v-if="status.homePath"
+      v-if="!global && status.homePath"
       type="button"
       class="btn"
       :disabled="page.busy || !status.canCopyHome"
@@ -56,10 +71,16 @@ defineProps<{ page: Page; status: Status }>();
     >
       {{ page.t("copy") }}
     </button>
-  </div>
+    </template>
+
+    <SectionNotices :page="page" />
+
+    <DescriptionList class="fact" :rows="rows" />
+
   <InfoBar
-    v-if="status.homePath"
+    :open="!!status.homePath"
     severity="info"
     :message="page.t(status.canCopyHome ? 'copyHelp' : 'copyUnavailable')"
   />
+  </SectionShell>
 </template>

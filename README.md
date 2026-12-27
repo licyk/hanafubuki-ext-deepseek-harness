@@ -14,7 +14,7 @@
 | 普通检查和更新 | 比较已安装版本与最高正式版。更新清除原先固定的选择。预览版较新时不会降级，只有预览版时不会自动安装 |
 | 实例管理 → 版本 | 同一列表按版本从高到低显示正式版和预览版。可搜索、刷新，在停止后确认切换到确切版本 |
 | Node.js 下拉框 | 初始为默认、`lts`、`latest`。默认值为空，行为与 `lts` 相同。后台加载后在原有选项下面显示完整目录和不可用原因 |
-| 实例管理 → Node.js | 查看实测版本、策略、路径、npm 和 dsh 的要求。切换托管运行时会保留当前 dsh 并重装依赖。外部 Node.js 和全局前缀只能查看 |
+| 实例管理 → Node.js | 实测版本、dsh 的要求和当前选择策略；在列表中切换到确切版本，或通过右上角的「选择策略…」改为默认、`lts` 或 `latest`。切换托管运行时会保留当前 dsh 并重装依赖。外部 Node.js 和全局前缀只能查看 |
 | 维护 → 重装 | 如新旧 dsh 所需 Node.js 范围互不相交，可一次指定两者。需要重新下载相同运行时时选中重建 Node.js 组件 |
 
 `lts` 取当前平台有 npm 且符合目标 dsh 范围的最新 LTS。`latest` 从全部发布中选择，可能包含范围允许的预览版。可指定完整版本。已存的 Node.js 主版本仍可读取。旧 dsh 标签请改选具体版本或留空。失败后先刷新查看实际运行时，再重试。原有配置及缓存无需手工删除。
@@ -38,7 +38,7 @@
 Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.53, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` requests the highest stable version. If there are only previews, pick one explicitly. A normal update discards the old dsh pin, never follows a preview and never downgrades a newer preview. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
-- **Node.js** shows the actual runtime and the dsh engine requirement. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. The selector initially offers these three choices, then adds all versions with platform, npm and engine availability. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
+- **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
 - **Configuration** shows directories, links to extension settings and offers a confirmed maintenance action to copy only missing files from `~/.dsh` and `~/.agents`. These may contain credentials and sessions. The action skips links and requires a stopped, isolated instance. The isolation switch defaults on and sets `DSH_HOME` to each managed instance's own `dsh-home`. Turning it off leaves the inherited environment intact. `DSH_AGENTS_HOME` still points to `agents-home`. Restart and open a fresh terminal. Existing files stay in place.
 
 ### Storage and discovery

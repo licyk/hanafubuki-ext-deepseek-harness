@@ -16,9 +16,6 @@ const reload = (force = false) => {
   if (ready && connected) void page.refresh(force);
 };
 const off = [
-  frame.onHeaderAction((action) => {
-    if (action === "refresh") reload(true);
-  }),
   frame.onLocale((locale) => {
     if (page.locale !== locale) {
       page.locale = locale;
@@ -47,13 +44,8 @@ onScopeDispose(() => {
 frame.ready();
 </script>
 <template>
-  <main
-    :class="{ compact: page.compact, fill: page.id === 'versions' }"
-    :aria-busy="page.loading"
-  >
-    <Versions v-if="page.id === 'versions'" :page="page" />
+  <main :class="{ compact: page.compact }" :aria-busy="page.loading">
     <AsyncRegion
-      v-else
       :state="page.status ? 'ready' : page.error ? 'error' : 'loading'"
       :loading-text="page.t('loading')"
     >
@@ -67,31 +59,9 @@ frame.ready();
         ></template
       >
       <div v-if="page.status" class="stack">
-        <InfoBar
-          v-if="page.error"
-          severity="error"
-          :title="page.t('stale')"
-          :message="page.error"
-        >
-          <template #action
-            ><button type="button" class="btn" @click="reload(true)">
-              {{ page.t("retry") }}
-            </button></template
-          >
-        </InfoBar>
-        <InfoBar
-          v-if="page.actionError"
-          severity="error"
-          :message="page.actionError"
-          @dismiss="page.actionError = ''"
-        />
-        <InfoBar
-          v-if="page.submitted"
-          severity="success"
-          :message="page.t('started')"
-        />
+        <Versions v-if="page.id === 'versions'" :page="page" />
         <NodeRuntime
-          v-if="page.id === 'node'"
+          v-else-if="page.id === 'node'"
           :page="page"
           :status="page.status"
         />

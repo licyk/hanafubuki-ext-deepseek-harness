@@ -63,7 +63,7 @@ icon = { lucide = "box" }
 group = "runtime"
 order = 30
 requiresBackend = "placeholder"
-management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+management = { header = "hidden" }
 
 [[contributes.ui]]
 slot = "management.sections"
@@ -76,4 +76,4 @@ icon = { lucide = "settings-2" }
 group = "runtime"
 order = 40
 requiresBackend = "placeholder"
-management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+management = { header = "hidden" }

@@ -10,6 +10,7 @@ import {
   type VersionListEntry,
 } from "@hanafubuki/extension-sdk/ui";
 import type { Page } from "../../shared/manager";
+import SectionNotices from "../../shared/SectionNotices.vue";
 import Icon from "../../shared/Icon.vue";
 
 const props = defineProps<{ page: Page }>();
@@ -113,7 +114,7 @@ function updateLatest() {
           <dd>{{ catalog ? String(catalog.rows.length) : "—" }}</dd>
         </div>
       </dl>
-      <InfoBar :open="!!page.actionError" severity="error" :message="page.actionError" />
+      <SectionNotices :page="page" />
       <InfoBar :open="!!status?.running" severity="info" :message="page.t('stop')" />
       <InfoBar
         :open="status?.nodeSource === 'prefix'"
@@ -145,52 +146,3 @@ function updateLatest() {
     </div>
   </SectionShell>
 </template>
-
-<style scoped>
-.kv-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-5);
-}
-.kv-grid div {
-  min-width: 0;
-}
-.kv-grid dt {
-  color: var(--text-secondary);
-  font: var(--type-caption-strong);
-}
-/* The pair rather than `--type-body`, which would also reset `.mono`'s family. */
-.kv-grid dd {
-  margin-top: var(--space-1);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-/*
- * Keep status at its natural height while the version history below consumes
- * the remaining panel height. Only the list scrolls.
- */
-.version-fill {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-height: 0;
-}
-/* A group of its own: 24 from the status above (12 of gap, 12 here), under a
- * Body Strong header 8 above the list. */
-.version-history-section {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 0;
-  margin-top: var(--space-3);
-}
-.version-history-section h4 {
-  font: var(--type-body-strong);
-}
-</style>
