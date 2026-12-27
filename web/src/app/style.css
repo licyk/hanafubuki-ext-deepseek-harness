@@ -1,6 +1,19 @@
 body {
   margin: 0;
 }
+/* The versions section hides the host's header, so the host hands the page its
+ * whole height (`fill`); carry it down to the SectionShell and let the version
+ * list scroll inside it. Node.js and Configuration report their own height. */
+html[data-page="versions"],
+html[data-page="versions"] body,
+html[data-page="versions"] #app {
+  height: 100%;
+}
+main.fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
 main,
 .stack {
   display: flex;
