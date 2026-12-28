@@ -9,7 +9,6 @@ import {
 } from "@hanafubuki/extension-sdk/ui";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
-import SectionNotices from "../../shared/SectionNotices.vue";
 
 const props = defineProps<{ page: Page; status: Status }>();
 
@@ -49,7 +48,7 @@ const rows = computed(() => {
     <template #actions>
       <RefreshButton
         :busy="page.loading"
-        :disabled="page.busy || page.submitted"
+        :disabled="page.busy"
         :label="page.t('refresh')"
         @click="page.refresh(true)"
       />
@@ -72,8 +71,6 @@ const rows = computed(() => {
       {{ page.t("copy") }}
     </button>
     </template>
-
-    <SectionNotices :page="page" />
 
     <DescriptionList class="fact" :rows="rows" />
 

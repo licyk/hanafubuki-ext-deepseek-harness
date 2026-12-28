@@ -64,13 +64,14 @@ describe("instance version actions", () => {
       throw new Error("declined");
     };
     await page.change("2.0.0-rc.1");
-    expect(page.submitted).toBe(false);
+    expect(page.cards.every((card) => card.kind !== "progress")).toBe(true);
     expect(page.status?.installed).toBe(installed);
     expect(page.busy).toBe(false);
     client.updateInstance = confirm;
     await page.change("2.0.0-rc.1");
     expect(changes).toEqual([[{ version: "2.0.0-rc.1" }, "reinstall"]]);
-    expect(page.actionError).toBe("");
+    // The started switch shows as running until a poll sees the target.
+    expect(page.cards[0]?.kind).toBe("progress");
   });
   test("Node changes pin the installed dsh including previews", async () => {
     for (const nodeVersion of ["", "lts", "latest", "1.0.0"]) {

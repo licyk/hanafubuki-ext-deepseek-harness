@@ -68,20 +68,36 @@ def install_steps(
     Returns:
         Step documents.
     """
+    return [*node_steps(node), *dsh_steps(layout, values, package, node_text, registry)]
+
+
+def node_steps(node: NodeRelease) -> list[dict[str, Any]]:
+    """The Node.js runtime's own steps: the download, replaced in whole."""
+    if node is None:
+        return []
+    # `replace`: the new Node.js is unpacked beside the old one and swapped
+    # in whole, so a failed download keeps the working one.
+    return [
+        {
+            "kind": "download",
+            "url": literal(node.url),
+            "sha256": node.sha256,
+            "unpackTo": "{component.node}",
+            "strip": 1,
+            "replace": True,
+        }
+    ]
+
+
+def dsh_steps(
+    layout: Layout,
+    values: dict[str, object],
+    package: Release,
+    node_text: str,
+    registry: str = "",
+) -> list[dict[str, Any]]:
+    """The dsh release's own steps: the npm configuration, npm, the marker."""
     steps: list[dict[str, Any]] = []
-    if node is not None:
-        # `replace`: the new Node.js is unpacked beside the old one and swapped
-        # in whole, so a failed download keeps the working one.
-        steps.append(
-            {
-                "kind": "download",
-                "url": literal(node.url),
-                "sha256": node.sha256,
-                "unpackTo": "{component.node}",
-                "strip": 1,
-                "replace": True,
-            }
-        )
     # The type's environment points npm's user configuration here, never at
     # the user's ~/.npmrc. Writing it creates `core` on a first install.
     steps.append({"kind": "write-file", "path": f"{{component.core}}/{NPMRC}", "content": literal(npmrc(registry))})

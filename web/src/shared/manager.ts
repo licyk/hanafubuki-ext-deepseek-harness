@@ -1,4 +1,5 @@
-import { reactive, shallowRef } from "vue";
+import { reactive, ref, shallowRef } from "vue";
+import type { CornerStatusEntry } from "@hanafubuki/extension-sdk/ui";
 import type * as Frame from "@hanafubuki/extension-sdk/frame";
 import type { PageId } from "../app/pages";
 import type { Status, Catalog } from "./contracts";
@@ -12,6 +13,16 @@ const extension = "extension:io.github.licyk.deepseek-harness";
 
 export function manager(id: PageId, client: Client) {
   let generation = 0;
+  let poll: ReturnType<typeof setInterval> | null = null;
+  let watching: { since: number; version: string | null; nodeVersion: string | null } | null = null;
+
+  /** Stops the follow-up polls; the switch ended or the page left. */
+  function stopWatching() {
+    if (poll) clearInterval(poll);
+    poll = null;
+    watching = null;
+  }
+
   const page = reactive({
     id,
     locale: "en",
@@ -19,17 +30,70 @@ export function manager(id: PageId, client: Client) {
     loading: true,
     busy: false,
     error: "",
-    actionError: "",
-    submitted: false,
     status: shallowRef<Status | null>(null),
     catalog: shallowRef<Catalog | null>(null),
+    cards: ref<CornerStatusEntry[]>([]),
     t: (key: Key, value?: string): string => translate(page.locale, key, value),
+    /**
+     * Follows a started switch by re-reading the status: the host's task runs
+     * outside this frame, so its progress stream is not reachable here. The
+     * card flips to success when the status reports the target, and to a
+     * failure that stays until dismissed after five minutes without it.
+     */
+    watch(targetVersion: string | null, targetNode: string | null) {
+      stopWatching();
+      watching = { since: Date.now(), version: targetVersion, nodeVersion: targetNode };
+      page.cards = [
+        {
+          id: "switch",
+          kind: "progress",
+          label: page.t("switching"),
+          message: page.t("switchingDetail"),
+          progress: null,
+          dismissible: false,
+        },
+      ];
+      poll = setInterval(async () => {
+        if (!watching) return;
+        try {
+          const state = await client.call<Status>("status");
+          if (!watching) return;
+          if (state.installed === watching.version && state.node === watching.nodeVersion) {
+            stopWatching();
+            page.cards = [
+              {
+                id: "switch",
+                kind: "success",
+                label: page.t("switching"),
+                message: page.t("switchDone"),
+                dismissible: true,
+                lifetime: "linger",
+              },
+            ];
+          } else if (Date.now() - watching.since > 300_000) {
+            stopWatching();
+            page.cards = [
+              {
+                id: "switch",
+                kind: "failure",
+                label: page.t("switching"),
+                message: page.t("switchStuck"),
+                dismissible: true,
+              },
+            ];
+          }
+        } catch {
+          /* The backend blips between tasks; the next tick answers. */
+        }
+      }, 2_000);
+    },
+    dismiss(id: string) {
+      page.cards = page.cards.filter((card) => card.id !== id);
+    },
     async refresh(force = false) {
       const sequence = ++generation;
       page.loading = true;
       page.error = "";
-      page.actionError = "";
-      page.submitted = false;
       try {
         const state = await client.call<Status>("status");
         if (sequence !== generation) return;
@@ -48,17 +112,26 @@ export function manager(id: PageId, client: Client) {
     },
     disconnect(reason?: string | null) {
       generation++;
+      stopWatching();
       page.loading = false;
       page.error = reason || page.t("unavailable");
     },
     async act(action: () => Promise<void>) {
       if (page.busy) return;
       page.busy = true;
-      page.actionError = "";
+      stopWatching();
       try {
         await action();
       } catch (error) {
-        page.actionError = message(error);
+        page.cards = [
+          {
+            id: "action",
+            kind: "failure",
+            label: page.t("actionFailed"),
+            message: message(error),
+            dismissible: true,
+          },
+        ];
       } finally {
         page.busy = false;
       }
@@ -68,7 +141,7 @@ export function manager(id: PageId, client: Client) {
       if (
         !status ||
         status.running ||
-        page.submitted ||
+        watching ||
         page.error ||
         page.loading
       )
@@ -96,7 +169,10 @@ export function manager(id: PageId, client: Client) {
           : { version: automatic ? "" : value };
       return page.act(async () => {
         await client.updateInstance(values, automatic ? "update" : "reinstall");
-        page.submitted = true;
+        page.watch(
+          id === "node" ? status.installed : values.version || null,
+          id === "node" ? value : status.node,
+        );
       });
     },
     settings() {

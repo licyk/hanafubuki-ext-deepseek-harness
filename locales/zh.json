@@ -89,7 +89,13 @@
     "defaultNodeHelp": "最新的兼容 LTS",
     "autoLtsHelp": "与默认相同",
     "apply": "应用",
-    "cancel": "取消"
+    "cancel": "取消",
+    "switching": "正在切换",
+    "switchingDetail": "实例的任务正在执行，这里会跟随它的结果。",
+    "switchDone": "切换完成，列表显示的是已安装的版本。",
+    "switchStuck": "切换已五分钟没有进展。请在任务中心查看该任务。",
+    "actionFailed": "操作失败",
+    "dismiss": "关闭"
   },
   "operations": {
     "copy-user-home": "从 ~/.dsh 复制"

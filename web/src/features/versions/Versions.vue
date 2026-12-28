@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import {
-  InfoBar,
+  CornerStatusStack,
   RefreshButton,
   SectionShell,
   UpdateHint,
@@ -9,7 +9,6 @@ import {
   type VersionListEntry,
 } from "@hanafubuki/extension-sdk/ui";
 import type { Page } from "../../shared/manager";
-import SectionNotices from "../../shared/SectionNotices.vue";
 import Icon from "../../shared/Icon.vue";
 
 const props = defineProps<{ page: Page }>();
@@ -18,16 +17,28 @@ const status = computed(() => props.page.status);
 const catalog = computed(() => props.page.catalog);
 
 const entries = computed<VersionListEntry[]>(() =>
-  (catalog.value?.rows ?? []).map((item) => ({
-    id: item.version,
-    isCurrent: item.version === status.value?.installed,
-    badges: [
-      item.version === catalog.value?.latest ? props.page.t("latestBadge") : "",
-      item.preview ? props.page.t("prereleaseBadge") : "",
-    ].filter(Boolean),
-    switchTitle: props.page.t("switchTo", item.version),
-    disabledReason: item.disabled || undefined,
-  })),
+  (catalog.value?.rows ?? []).map((item) => {
+    // The row explains itself: running blocks every switch, and the other
+    // reasons come from the backend's own per-row verdicts.
+    const blocked =
+      status.value?.running
+        ? props.page.t("stop")
+        : status.value?.nodeSource === "prefix"
+          ? props.page.t("globalWarning")
+          : status.value?.legacySelector
+            ? props.page.t("legacy")
+            : "";
+    return {
+      id: item.version,
+      isCurrent: item.version === status.value?.installed,
+      badges: [
+        item.version === catalog.value?.latest ? props.page.t("latestBadge") : "",
+        item.preview ? props.page.t("prereleaseBadge") : "",
+      ].filter(Boolean),
+      switchTitle: props.page.t("switchTo", item.version),
+      disabledReason: blocked || item.disabled || undefined,
+    };
+  }),
 );
 
 const latestRow = computed(() =>
@@ -43,7 +54,6 @@ const canUpdate = computed(
     !status.value?.running &&
     !props.page.loading &&
     !props.page.busy &&
-    !props.page.submitted &&
     !props.page.error,
 );
 const updateHint = computed(() => props.page.t("updateHint", props.page.t("update")));
@@ -73,7 +83,7 @@ function updateLatest() {
     <template #actions>
       <RefreshButton
         :busy="page.loading"
-        :disabled="page.busy || page.submitted"
+        :disabled="page.busy"
         :label="page.t('refresh')"
         @click="page.refresh(true)"
       />
@@ -103,27 +113,23 @@ function updateLatest() {
           <dd>{{ catalog ? String(catalog.rows.length) : "—" }}</dd>
         </div>
       </dl>
-      <SectionNotices :page="page" />
-      <InfoBar :open="!!status?.running" severity="info" :message="page.t('stop')" />
-      <InfoBar
-        :open="status?.nodeSource === 'prefix'"
-        severity="warning"
-        :message="page.t('globalWarning')"
-      />
-      <InfoBar :open="!!status?.legacySelector" severity="warning" :message="page.t('legacy')" />
-
       <section class="version-history-section">
         <h4>{{ page.t("versions") }}</h4>
         <VersionEntryList
           :entries="entries"
           source-key="versions"
-          :switchable="!status?.running"
-          :busy="page.busy || page.submitted || page.loading || !!page.error"
+          switchable
+          :busy="page.busy || page.loading || !!page.error"
           fill
           :empty-text="page.t('noVersions')"
           @activate="(id) => page.change(id)"
         />
       </section>
     </div>
+    <CornerStatusStack
+      :entries="page.cards"
+      :dismiss-label="page.t('dismiss')"
+      @dismiss="page.dismiss"
+    />
   </SectionShell>
 </template>

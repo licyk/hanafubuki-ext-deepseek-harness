@@ -2,8 +2,8 @@
 import { computed, ref } from "vue";
 import {
   BaseDialog,
-  InfoBar,
   RadioMarker,
+  CornerStatusStack,
   RefreshButton,
   SectionShell,
   VersionEntryList,
@@ -12,7 +12,6 @@ import {
 } from "@hanafubuki/extension-sdk/ui";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
-import SectionNotices from "../../shared/SectionNotices.vue";
 import Icon from "../../shared/Icon.vue";
 
 const props = defineProps<{ page: Page; status: Status }>();
@@ -44,18 +43,28 @@ function policyLabel(value: string) {
 }
 
 const entries = computed<VersionListEntry[]>(() =>
-  (props.page.catalog?.rows ?? []).map((item) => ({
-    id: item.version,
-    isCurrent: item.version === props.status.node,
-    badges: [
-      item.lts ? "LTS · " + item.lts : "",
-      item.preview ? props.page.t("preview") : "",
-      item.npm ? "npm " + item.npm : "",
-      item.date || "",
-    ].filter(Boolean),
-    switchTitle: props.page.t("switchTo", item.version),
-    disabledReason: item.disabled || undefined,
-  })),
+  (props.page.catalog?.rows ?? []).map((item) => {
+    // Running, an uninstalled dsh, or a non-managed runtime explains itself
+    // on every row; the backend's own per-row verdicts come after it.
+    const blocked =
+      props.status.running
+        ? props.page.t("stop")
+        : !unlocked.value
+          ? props.page.t(!props.status.installed ? "unknownVersion" : props.status.nodeSource)
+          : "";
+    return {
+      id: item.version,
+      isCurrent: item.version === props.status.node,
+      badges: [
+        item.lts ? "LTS · " + item.lts : "",
+        item.preview ? props.page.t("preview") : "",
+        item.npm ? "npm " + item.npm : "",
+        item.date || "",
+      ].filter(Boolean),
+      switchTitle: props.page.t("switchTo", item.version),
+      disabledReason: blocked || item.disabled || undefined,
+    };
+  }),
 );
 
 /*
@@ -123,7 +132,7 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
     <template #actions>
       <RefreshButton
         :busy="page.loading"
-        :disabled="page.busy || page.submitted"
+        :disabled="page.busy"
         :label="page.t('refresh')"
         @click="page.refresh(true)"
       />
@@ -131,7 +140,7 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
         v-if="managed"
         type="button"
         class="btn"
-        :disabled="!unlocked || page.busy || page.submitted || page.loading || !!page.error"
+        :disabled="!unlocked || page.busy || page.loading || !!page.error"
         @click="openPolicy"
       >
         <Icon name="settings-2" :size="16" />
@@ -156,31 +165,24 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
         </div>
       </dl>
 
-      <SectionNotices :page="page" />
-      <InfoBar
-        :open="!!status.recordedNode && status.recordedNode !== status.node"
-        severity="warning"
-        :message="page.t('mismatch', status.recordedNode ?? '')"
-      />
-      <InfoBar
-        :open="managed && !unlocked"
-        severity="info"
-        :message="page.t(status.running ? 'stop' : 'unknownVersion')"
-      />
-
       <section class="version-history-section">
         <h4>{{ page.t("nodeVersions") }}</h4>
         <VersionEntryList
           :entries="entries"
           source-key="node"
-          :switchable="unlocked"
-          :busy="page.busy || page.submitted || page.loading || !!page.error"
+          switchable
+          :busy="page.busy || page.loading || !!page.error"
           fill
           :empty-text="page.t('noVersions')"
           @activate="(id) => page.change(id)"
         />
       </section>
     </div>
+    <CornerStatusStack
+      :entries="page.cards"
+      :dismiss-label="page.t('dismiss')"
+      @dismiss="page.dismiss"
+    />
 
     <BaseDialog
       v-if="policyPresence.present"
