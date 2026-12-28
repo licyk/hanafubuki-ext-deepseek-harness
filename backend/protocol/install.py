@@ -76,6 +76,7 @@ def plan(
         actual = check_runtime(ctx, shape, parts, package)
         return plans.global_install_steps(shape, package, actual)
     registry = ctx.sources.settings.registry
+    cache = ctx.cache()
     program = shape.path(shape.node, parts)
     marker = plans.read_marker(parts.core.path)
     # A management switch names one change: the other key arrives as it is
@@ -91,7 +92,7 @@ def plan(
     )
     if parts.node.external or ("node" not in recreate and keep):
         actual = check_runtime(ctx, shape, parts, package)
-        return plans.install_steps(shape, values, package, None, actual, registry)
+        return plans.install_steps(shape, values, package, None, actual, registry, cache)
     try:
         release = ctx.sources.runtime(requested, Target.current(ctx.platform), package.engine)
     except ReleaseError as error:
@@ -99,7 +100,7 @@ def plan(
     reuse = (
         "node" not in recreate and node_version(program) == release.version and shape.path(shape.npm, parts).is_file()
     )
-    return plans.install_steps(shape, values, package, None if reuse else release, release.version, registry)
+    return plans.install_steps(shape, values, package, None if reuse else release, release.version, registry, cache)
 
 
 def switch_plan(ctx: Context, target: str, values: dict[str, Any], instance: dict[str, Any]) -> list[dict[str, Any]]:
@@ -136,4 +137,4 @@ def switch_plan(ctx: Context, target: str, values: dict[str, Any], instance: dic
     package = ctx.sources.catalog().resolve(spec.selected(values, "version"), installed=installed)
     if shape.global_prefix:
         return plans.global_install_steps(shape, package, actual_node)
-    return plans.dsh_steps(shape, values, package, actual_node, registry)
+    return plans.dsh_steps(shape, values, package, actual_node, registry, ctx.cache())

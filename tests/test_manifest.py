@@ -50,7 +50,7 @@ class ManifestTest(unittest.TestCase):
     def test_manifest(self) -> None:
         document = manifest()
         self.assertEqual(document["id"], EXTENSION_ID)
-        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.69, <0.5", "api": 2})
+        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.70, <0.5", "api": 2})
         self.assertEqual(
             document["update"],
             {"url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"},
@@ -61,7 +61,7 @@ class ManifestTest(unittest.TestCase):
         )
         self.assertTrue((ROOT / document["backend"]["python"]).is_file())
         self.assertEqual(document["permissions"]["instances"], "own-types")
-        self.assertNotIn("processes", document["permissions"])
+        self.assertTrue(document["permissions"]["processes"])
 
     def test_every_contributed_path_exists(self) -> None:
         contributes = manifest()["contributes"]

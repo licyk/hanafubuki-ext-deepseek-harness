@@ -49,6 +49,10 @@ class Context:
             raise RpcError(REQUEST_FAILED, self.message("legacyGlobal", prefix=parts.core.path))
         return layout.own(self.platform)
 
+    def cache(self) -> str:
+        """The extension's directory of the host's shared cache, for npm's cache."""
+        return str(self.host.call("cache.path")["path"])
+
 
 def components(instance: dict[str, Any]) -> Components:
     parts = layout.components(instance)

@@ -54,6 +54,7 @@ def install_steps(
     node: NodeRelease | None,
     node_text: str,
     registry: str = "",
+    cache: str = "",
 ) -> list[dict[str, Any]]:
     """The own layout's plan: Node.js when ``node`` is given, the instance's npm configuration, npm, the marker.
 
@@ -64,11 +65,13 @@ def install_steps(
             (the instance's, or the user's own in an external ``node``).
         node_text: The Node.js version the instance has once the plan ran.
         registry: The npm registry, empty for npm's default.
+        cache: The host's shared cache directory for npm, empty for the
+            type's own instance cache.
 
     Returns:
         Step documents.
     """
-    return [*node_steps(node), *dsh_steps(layout, values, package, node_text, registry)]
+    return [*node_steps(node), *dsh_steps(layout, values, package, node_text, registry, cache)]
 
 
 def node_steps(node: NodeRelease) -> list[dict[str, Any]]:
@@ -95,13 +98,14 @@ def dsh_steps(
     package: Release,
     node_text: str,
     registry: str = "",
+    cache: str = "",
 ) -> list[dict[str, Any]]:
     """The dsh release's own steps: the npm configuration, npm, the marker."""
     steps: list[dict[str, Any]] = []
     # The type's environment points npm's user configuration here, never at
     # the user's ~/.npmrc. Writing it creates `core` on a first install.
     steps.append({"kind": "write-file", "path": f"{{component.core}}/{NPMRC}", "content": literal(npmrc(registry))})
-    steps.append(_npm_install(layout, package))
+    steps.append(_npm_install(layout, package, cache))
     steps.append(_verify(layout, package, node_text))
     marker = Marker(package.version.text, selected(values, "nodeVersion"), node_text)
     steps.append({"kind": "write-file", "path": f"{{component.core}}/{MARKER}", "content": literal(marker.text())})
@@ -140,18 +144,23 @@ def literal(text: str) -> str:
     return text.replace("{", "{{").replace("}", "}}")
 
 
-def _npm_install(layout: Layout, package: Release) -> dict[str, Any]:
+def _npm_install(layout: Layout, package: Release, cache: str = "") -> dict[str, Any]:
     # Verbose: the host's step executor captures the output into the task,
     # so a stalled or failed install shows what npm was doing.
     command = [layout.node, layout.npm, "install", "--verbose"]
     if layout.global_prefix:
         command.append("--global")
     command.extend(["--prefix", "{component.core}", "--no-fund", "--no-audit", "--save-exact", package.specifier])
-    return {
+    step: dict[str, Any] = {
         "kind": "run",
         "command": command,
         "cwd": "{component.core}" if layout.global_prefix else "{component.node}",
     }
+    if cache:
+        # The host's shared cache, over the type's per-instance one, so the
+        # tarballs of every instance come from the same place.
+        step["env"] = {"npm_config_cache": literal(cache)}
+    return step
 
 
 def _verify(layout: Layout, package: Release, node_text: str) -> dict[str, Any]:

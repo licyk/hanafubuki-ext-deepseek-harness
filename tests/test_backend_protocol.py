@@ -37,6 +37,7 @@ class FakeHost:
         self.platform = platform
         self.settings = settings or {}
         self.instance_root = instance_root
+        self.cache_root = data_dir / "shared-cache"
         # The instance `instances.ofType` lists: its id, type and components.
         self.listed = listed
         self.running = False
@@ -80,6 +81,8 @@ class FakeHost:
             reply["result"] = {"version": "0.4.53", "protocolVersion": 2, "locale": "zh", "platform": self.platform}
         elif method == "settings.get":
             reply["result"] = {"values": self.settings}
+        elif method == "cache.path":
+            reply["result"] = {"path": str(self.cache_root)}
         elif method == "instances.ofType":
             assert params == {}
             view = {"name": "dsh", "path": str(self.instance_root), "running": self.running, **self.listed}
@@ -209,6 +212,12 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(answer["env"], {})
         unknown = self.host.request("provider.launchPlan", {**params, "role": "api"})
         self.assertEqual(unknown["error"]["code"], -32602)
+
+    def test_npm_install_points_its_cache_at_the_hosts_shared_directory(self):
+        steps = self.plan("install", {"version": "0.3.0", "nodeVersion": "24.11.0"})
+        self.assertEqual(steps[2]["env"], {"npm_config_cache": str(self.host.cache_root)})
+        self.assertEqual(steps[3].get("env", {}), {})
+        self.assertIn("cache.path", [method for method, _ in self.host.calls])
 
     @NO_SHELL_NODE
     def test_frame_status_of_an_external_node_from_the_listed_components(self) -> None:

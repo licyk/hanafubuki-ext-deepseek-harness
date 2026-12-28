@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.69, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
+在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.70, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
 
 ### 选择版本
 
@@ -23,7 +23,7 @@
 
 **设置 → 扩展 → DeepSeek Harness → 使用实例独立的 DSH_HOME** 默认开启。它对所有托管实例生效，每个实例使用自己的 `<实例根目录>/dsh-home`。关闭时扩展不指定 `DSH_HOME`，沿用系统环境，未设置时由 dsh 使用默认目录 `~/.dsh`。`DSH_AGENTS_HOME` 仍为该实例的 `agents-home`。请重启服务并重新打开终端。开关不删除或搬迁文件。
 
-**实例管理 → 配置** 显示生效路径并提供设置入口。启用隔离、实例已停止时，可通过维护操作确认从 `~/.dsh` 和 `~/.agents` 补齐缺失文件。凭据和会话可能一同复制。跳过链接和已有文件。每个托管实例有自己的 `core/.npmrc`、npm 前缀及 `.npm-cache`。
+**实例管理 → 配置** 显示生效路径并提供设置入口。启用隔离、实例已停止时，可通过维护操作确认从 `~/.dsh` 和 `~/.agents` 补齐缺失文件。凭据和会话可能一同复制。跳过链接和已有文件。每个托管实例有自己的 `core/.npmrc` 和 npm 前缀；npm 的下载缓存使用宿主共享缓存中该扩展的目录，旧宿主或全局前缀沿用各自的缓存配置。
 
 **发现已有安装** 可附加原托管目录，也可附加同一 npm 全局前缀中已有的 dsh 和 Node.js。全局类型沿用用户环境，在其中切换 dsh 会修改用户的全局安装。扩展不替换该前缀的 Node.js。旧版误登记为普通实例的全局目录会被拒绝，请选择**仅删除记录**后重新扫描，务必保留文件。
 
@@ -35,7 +35,7 @@
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.69, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.70, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` requests the highest stable version. If there are only previews, pick one explicitly. A normal update discards the old dsh pin, never follows a preview and never downgrades a newer preview. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.

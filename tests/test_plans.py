@@ -101,6 +101,11 @@ class PlanTest(unittest.TestCase):
         )
         self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.2.2")
 
+    def test_the_shared_cache_rides_on_the_npm_step_only(self) -> None:
+        steps = plans.install_steps(LINUX, {}, self.package, self.release, "24.11.0", cache="E:/cache/{x}")
+        self.assertEqual(steps[2]["env"], {"npm_config_cache": "E:/cache/{{x}}"})
+        self.assertEqual(steps[3].get("env", {}), {})
+
     def test_keep_node_verifies_before_committing(self) -> None:
         kept = plans.install_steps(LINUX, {}, self.package, None, "24.11.0")
         self.assertEqual([step["kind"] for step in kept], ["write-file", "run", "run", "write-file"])
