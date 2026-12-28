@@ -3,8 +3,8 @@ import { computed, ref } from "vue";
 import {
   BaseDialog,
   BaseInput,
-  BaseSelectableList,
   InfoBar,
+  RadioMarker,
   RefreshButton,
   SectionShell,
   VersionEntryList,
@@ -44,10 +44,6 @@ function policyLabel(value: string) {
   return policies.value.find((policy) => policy.value === value)?.label ?? value;
 }
 
-function policyDescription(value: string) {
-  return policies.value.find((policy) => policy.value === value)?.description ?? "";
-}
-
 const entries = computed<VersionListEntry[]>(() =>
   (props.page.catalog?.rows ?? []).map((item) => ({
     id: item.version,
@@ -79,7 +75,11 @@ const filteredEntries = computed(() => {
  */
 const policyOpen = ref(false);
 const policyDraft = ref("");
-const policyPresence = useDeferredPresence(() => policyOpen.value, () => (policyOpen.value = false));
+const policyList = ref<HTMLElement | null>(null);
+const policyPresence = useDeferredPresence(
+  () => policyOpen.value,
+  () => (policyOpen.value = false),
+);
 
 function openPolicy() {
   policyDraft.value = currentPolicy.value;
@@ -90,6 +90,26 @@ function applyPolicy() {
   const value = policyDraft.value;
   policyOpen.value = false;
   if (value !== currentPolicy.value) void props.page.change(value);
+}
+
+/** Arrow keys move and select, as the shared selectable list does. */
+function onPolicyKey(event: KeyboardEvent, index: number) {
+  const count = policies.value.length;
+  let target = -1;
+  if (event.key === "ArrowDown" || event.key === "ArrowRight") target = (index + 1) % count;
+  else if (event.key === "ArrowUp" || event.key === "ArrowLeft")
+    target = (index - 1 + count) % count;
+  else if (event.key === "Home") target = 0;
+  else if (event.key === "End") target = count - 1;
+  else if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    policyDraft.value = policies.value[index]!.value;
+    return;
+  } else return;
+  event.preventDefault();
+  policyDraft.value = policies.value[target]!.value;
+  const rows = policyList.value?.querySelectorAll<HTMLElement>("[role='radio']");
+  rows?.[target]?.focus();
 }
 
 const contentReady = computed(() => !!(props.page.status && props.page.catalog));
@@ -188,32 +208,41 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
       :open="policyPresence.open"
       @close="policyPresence.closed"
     >
-      <div class="policy-body">
-        <p class="text-secondary">{{ page.t("policyHelp") }}</p>
-        <BaseSelectableList
-          v-model="policyDraft"
-          :items="policies"
-          :label="page.t('policyTitle')"
-          :empty-text="page.t('noVersions')"
+      <div class="confirm-body">
+        <p class="confirm-message">{{ page.t("policyHelp") }}</p>
+        <div
+          ref="policyList"
+          class="policy-list"
+          role="radiogroup"
+          :aria-label="page.t('policyTitle')"
         >
-          <template #item="{ item }">
-            <div class="policy-row">
-              <strong class="policy-row__label">{{ policyLabel(item.value) }}</strong>
-              <span class="policy-row__description">{{ policyDescription(item.value) }}</span>
-            </div>
-          </template>
-        </BaseSelectableList>
+          <div
+            v-for="(policy, index) in policies"
+            :key="policy.value || 'default'"
+            class="policy-row focus-inset"
+            :class="{ 'is-selected': policy.value === policyDraft }"
+            role="radio"
+            :aria-checked="policy.value === policyDraft"
+            :tabindex="policy.value === policyDraft ? 0 : -1"
+            @click="policyDraft = policy.value"
+            @keydown="onPolicyKey($event, index)"
+          >
+            <RadioMarker :checked="policy.value === policyDraft" />
+            <span class="policy-row__label">{{ policy.label }}</span>
+            <span class="policy-row__description">{{ policy.description }}</span>
+          </div>
+        </div>
       </div>
       <template #footer>
         <button
           type="button"
-          class="btn btn-primary"
+          class="btn"
           :disabled="policyDraft === currentPolicy"
           @click="applyPolicy"
         >
           {{ page.t("apply") }}
         </button>
-        <button type="button" class="btn" @click="policyPresence.closed()">
+        <button type="button" class="btn" @click="policyPresence.closed">
           {{ page.t("cancel") }}
         </button>
       </template>
@@ -222,24 +251,46 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
 </template>
 
 <style scoped>
-.policy-body {
+.confirm-body {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
-.policy-body p {
+.confirm-message {
   margin: 0;
+  overflow-wrap: anywhere;
 }
-.policy-row {
+.policy-list {
   display: grid;
   gap: var(--space-0-5);
   min-width: 0;
 }
+.policy-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--motion-state);
+}
+.policy-row:hover {
+  background: var(--fill-subtle-hover);
+}
+.policy-row:active {
+  background: var(--fill-subtle-pressed);
+}
+.policy-row.is-selected {
+  background: var(--fill-subtle-selected);
+}
 .policy-row__label {
-  font: var(--type-body-strong);
+  font: var(--type-body);
 }
 .policy-row__description {
   color: var(--text-secondary);
   font: var(--type-caption);
+  text-align: end;
   overflow-wrap: anywhere;
 }
 </style>
