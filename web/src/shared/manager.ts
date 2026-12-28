@@ -56,7 +56,8 @@ export function manager(id: PageId, client: Client) {
       poll = setInterval(async () => {
         if (!watching) return;
         try {
-          const state = await client.call<Status>("status");
+          // Past the section's status cache: a poll exists to see the change.
+          const state = await client.call<Status>("status", { refresh: true });
           if (!watching) return;
           if (state.installed === watching.version && state.node === watching.nodeVersion) {
             stopWatching();
@@ -98,7 +99,7 @@ export function manager(id: PageId, client: Client) {
       page.loading = true;
       page.error = "";
       try {
-        const state = await client.call<Status>("status");
+        const state = await client.call<Status>("status", { refresh: force });
         if (sequence !== generation) return;
         page.status = state;
         if (id === "configuration") return;

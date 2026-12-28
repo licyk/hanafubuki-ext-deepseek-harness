@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,13 @@ from npm.semver import parse
 from protocol import choices
 from protocol.context import TYPE_ID, Context, components
 from shared.locale import locale_strings
+
+# A section's frame remounts on every switch and reads the status again, and
+# the read probes the runtime and npm in child processes. A short cache keeps
+# the switches snappy while a task's follow-up polls read through it. The key
+# carries the settings the status reports, so a changed setting reads fresh.
+STATUS_TTL = 30.0
+_status_cache: dict[tuple[str, tuple[bool, str | None]], tuple[float, dict[str, Any]]] = {}
 
 
 def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
@@ -89,7 +97,17 @@ def query(ctx: Context, frame: str, method: str, instance_id: str, refresh: bool
         raise RpcError(INVALID_PARAMS, f"Unknown method {method}")
     found = ctx.instance(instance_id)
     if method == "status":
-        return status(ctx, found)
+        try:
+            settings = (ctx.sources.settings.isolate, ctx.sources.settings.registry)
+        except RpcError:
+            settings = (True, None)
+        key = (instance_id, settings)
+        cached = _status_cache.get(key)
+        if cached and not refresh and time.monotonic() - cached[0] < STATUS_TTL:
+            return cached[1]
+        answer = status(ctx, found)
+        _status_cache[key] = (time.monotonic(), answer)
+        return answer
     parts = components(found)
     shape = ctx.layout(found["type"], parts)
     package = installed(shape.path(shape.dsh_prefix, parts) / layout.PACKAGE_JSON)

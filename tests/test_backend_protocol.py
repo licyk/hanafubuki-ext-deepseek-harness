@@ -171,6 +171,22 @@ class BackendProtocolTest(unittest.TestCase):
         params = {"frame": "versions", "method": "status", "params": None, "context": {"instanceId": "dsh-1"}}
         return self.host.request("ui.frame.call", params)["result"]
 
+    def test_status_is_cached_between_section_switches_until_it_changes(self):
+        self.install_dsh("0.3.0")
+        first = self.status()
+        # The cached read answers even once the runtime is gone, because a
+        # section switch remounts the frame rather than moving the runtime.
+        (self.root / "node" / "bin" / "node").unlink(missing_ok=True)
+        self.assertEqual(self.status()["node"], first["node"])
+        # A poll reads past the cache and reports what is on disk now.
+        poll = {
+            "frame": "versions",
+            "method": "status",
+            "params": {"refresh": True},
+            "context": {"instanceId": "dsh-1"},
+        }
+        self.assertEqual(self.host.request("ui.frame.call", poll)["result"]["node"], None)
+
     def test_initialize_shutdown(self) -> None:
         answer = self.host.request(
             "initialize", {"protocolVersion": 2, "extension": {"id": "io.github.licyk.deepseek-harness"}}

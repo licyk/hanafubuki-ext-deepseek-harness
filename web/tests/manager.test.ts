@@ -126,7 +126,7 @@ describe("instance version actions", () => {
     await page.settings();
     await page.copy();
     expect(requests).toEqual([
-      ["status", undefined],
+      ["status", { refresh: false }],
       "extension:io.github.licyk.deepseek-harness",
       "extension:io.github.licyk.deepseek-harness:operations",
     ]);
