@@ -7,7 +7,7 @@ import { translate, message, type Key } from "./text";
 
 type Client = Pick<
   typeof Frame,
-  "call" | "updateInstance" | "openSettings" | "openManagementSection"
+  "call" | "read" | "updateInstance" | "openSettings" | "openManagementSection"
 >;
 const extension = "extension:io.github.licyk.deepseek-harness";
 
@@ -99,13 +99,21 @@ export function manager(id: PageId, client: Client) {
       page.loading = true;
       page.error = "";
       try {
-        const state = await client.call<Status>("status", { refresh: force });
+        // The status and the catalogues are independent of the frame, so the
+        // host's snapshot serves them to every section of the instance: a
+        // section reopened within the freshness window answers from it
+        // instead of probing the runtime and the registries again.
+        const state = await client.read<Status>("status", undefined, {
+          shared: true,
+          refresh: force,
+        });
         if (sequence !== generation) return;
         page.status = state;
         if (id === "configuration") return;
-        const catalog = await client.call<Catalog>(
+        const catalog = await client.read<Catalog>(
           id === "node" ? "nodes" : "versions",
           { refresh: force },
+          { shared: true, refresh: force },
         );
         if (sequence === generation) page.catalog = catalog;
       } catch (error) {

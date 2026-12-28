@@ -8,7 +8,7 @@
     "test": "bun test tests"
   },
   "devDependencies": {
-    "@hanafubuki/extension-sdk": "0.4.67",
+    "@hanafubuki/extension-sdk": "0.4.68",
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "typescript": "~5.9.0",

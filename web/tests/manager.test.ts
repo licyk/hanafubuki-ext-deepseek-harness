@@ -31,6 +31,19 @@ function setup(
           : catalog
       ) as T;
     },
+    // The host's snapshot layer lives in the host; the page sees the answer.
+    async read<T>(name: string, params?: unknown, _options?: unknown): Promise<T> {
+      requests.push([name, params]);
+      return (
+        name === "status"
+          ? {
+              ...status,
+              nodeSource: options.source ?? status.nodeSource,
+              running: options.running ?? false,
+            }
+          : catalog
+      ) as T;
+    },
     async updateInstance(values: unknown, mode?: string) {
       changes.push([values, mode]);
     },
@@ -95,15 +108,15 @@ describe("instance version actions", () => {
   });
   test("status is visible before the index; a disconnected request cannot replace a fresh list", async () => {
     const { page, client, changes, requests } = setup("node");
-    const original = client.call;
+    const original = client.read;
     let release!: () => void;
     const pending = new Promise<void>((resolve) => (release = resolve));
-    client.call = async <T>(name: string, params?: unknown) => {
+    client.read = async <T>(name: string, params?: unknown, options?: unknown) => {
       if (name === "nodes") {
         await pending;
         return { rows: [] } as T;
       }
-      return original<T>(name, params);
+      return original<T>(name, params, options);
     };
     const old = page.refresh();
     await Bun.sleep(0);
@@ -112,7 +125,7 @@ describe("instance version actions", () => {
     page.disconnect("offline");
     await page.change("lts");
     expect(changes).toBeEmpty();
-    client.call = original;
+    client.read = original;
     await page.refresh(true);
     release();
     await old;
@@ -126,7 +139,7 @@ describe("instance version actions", () => {
     await page.settings();
     await page.copy();
     expect(requests).toEqual([
-      ["status", { refresh: false }],
+      ["status", undefined],
       "extension:io.github.licyk.deepseek-harness",
       "extension:io.github.licyk.deepseek-harness:operations",
     ]);
