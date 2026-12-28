@@ -141,7 +141,9 @@ def literal(text: str) -> str:
 
 
 def _npm_install(layout: Layout, package: Release) -> dict[str, Any]:
-    command = [layout.node, layout.npm, "install"]
+    # Verbose: the host's step executor captures the output into the task,
+    # so a stalled or failed install shows what npm was doing.
+    command = [layout.node, layout.npm, "install", "--verbose"]
     if layout.global_prefix:
         command.append("--global")
     command.extend(["--prefix", "{component.core}", "--no-fund", "--no-audit", "--save-exact", package.specifier])
