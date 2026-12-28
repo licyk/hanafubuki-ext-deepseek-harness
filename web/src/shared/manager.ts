@@ -168,7 +168,12 @@ export function manager(id: PageId, client: Client) {
           ? { version: status.installed, nodeVersion: value }
           : { version: automatic ? "" : value };
       return page.act(async () => {
-        await client.updateInstance(values, automatic ? "update" : "reinstall");
+        // The switch is one click on a version the page already showed, and
+        // the section follows it from the corner stack; the host's
+        // reinstall confirmation would ask about it a second time.
+        await client.updateInstance(values, automatic ? "update" : "reinstall", {
+          confirm: false,
+        });
         page.watch(
           id === "node" ? status.installed : values.version || null,
           id === "node" ? value : status.node,
