@@ -12,17 +12,14 @@ const extension = "extension:io.github.licyk.deepseek-harness";
 
 export function manager(id: PageId, client: Client) {
   let generation = 0;
+  // From a started switch until the host reports the install ended, so a
+  // second press cannot start another one over the running task.
+  let taskRunning = false;
   // A started switch is the host's reinstall task: the section's corner is
   // the host's own task strip, which shows its progress, its completion and
-  // its failure, and opens the task's log on a click. What the frame follows
-  // is only the data, so the installed badge lands on the new release.
-  let follow: ReturnType<typeof setInterval> | null = null;
-
-  function stopFollowing() {
-    if (follow) clearInterval(follow);
-    follow = null;
-  }
-
+  // its failure, and opens the task's log on a click. The host tells the
+  // frame when any of those ends, so the installed badge lands on the new
+  // release without the page guessing at a pace to poll.
   const page = reactive({
     id,
     locale: "en",
@@ -31,36 +28,10 @@ export function manager(id: PageId, client: Client) {
     busy: false,
     error: "",
     actionError: "",
+    taskRunning: false,
     status: shallowRef<Status | null>(null),
     catalog: shallowRef<Catalog | null>(null),
     t: (key: Key, value?: string): string => translate(page.locale, key, value),
-    /**
-     * Refreshes until the status answers, stopping at the first sign of the
-     * change; a quiet counterpart of the host's task card, which carries the
-     * progress and the failure for the user.
-     */
-    watch(targetVersion: string | null, targetNode: string | null) {
-      stopFollowing();
-      let tries = 0;
-      follow = setInterval(() => {
-        tries += 1;
-        if (tries > 150) {
-          stopFollowing();
-          return;
-        }
-        void (async () => {
-          try {
-            const state = await client.call<Status>("status", { refresh: true });
-            if (state.installed === targetVersion && state.node === targetNode) {
-              stopFollowing();
-              void page.refresh(true);
-            }
-          } catch {
-            /* The backend answers between tasks; the next tick tries again. */
-          }
-        })();
-      }, 2_000);
-    },
     async refresh(force = false) {
       const sequence = ++generation;
       page.loading = true;
@@ -91,7 +62,6 @@ export function manager(id: PageId, client: Client) {
     },
     disconnect(reason?: string | null) {
       generation++;
-      stopFollowing();
       page.loading = false;
       page.error = reason || page.t("unavailable");
     },
@@ -109,14 +79,7 @@ export function manager(id: PageId, client: Client) {
     },
     change(value: string, automatic = false) {
       const status = page.status;
-      if (
-        !status ||
-        status.running ||
-        follow ||
-        page.error ||
-        page.loading
-      )
-        return;
+      if (!status || status.running || page.taskRunning || page.error || page.loading) return;
       if (
         id === "node" &&
         (status.nodeSource !== "managed" || !status.installed)
@@ -140,15 +103,16 @@ export function manager(id: PageId, client: Client) {
           : { version: automatic ? "" : value };
       return page.act(async () => {
         // The switch is one click on a version the page already showed, and
-        // the section follows it from the corner stack; the host's
-        // reinstall confirmation would ask about it a second time.
-        await client.updateInstance(values, automatic ? "update" : "reinstall", {
-          confirm: false,
-        });
-        page.watch(
-          id === "node" ? status.installed : values.version || null,
-          id === "node" ? value : status.node,
-        );
+        // the host's reinstall confirmation would ask about it a second time.
+        page.taskRunning = true;
+        try {
+          await client.updateInstance(values, automatic ? "update" : "reinstall", {
+            confirm: false,
+          });
+        } catch (cause) {
+          page.taskRunning = false;
+          throw cause;
+        }
       });
     },
     settings() {

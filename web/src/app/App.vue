@@ -16,6 +16,12 @@ const reload = (force = false) => {
   if (ready && connected) void page.refresh(force);
 };
 const off = [
+  // A switch or update the section started, or one Maintenance started while
+  // the section was open, ends: the lists and the status follow the fresh read.
+  frame.onInstanceInstallFinished(() => {
+    page.taskRunning = false;
+    reload(true);
+  }),
   frame.onLocale((locale) => {
     if (page.locale !== locale) {
       page.locale = locale;
