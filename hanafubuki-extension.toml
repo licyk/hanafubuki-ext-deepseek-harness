@@ -53,6 +53,15 @@ requiresBackend = "placeholder"
 management = { header = "hidden" }
 
 [[contributes.ui]]
+slot = "dialogs"
+kind = "frame"
+types = ["dsh"]
+id = "node-policy"
+entry = "ui/node-policy/index.html"
+title = { en = "Node.js selection", zh = "Node.js 选择策略" }
+requiresBackend = "placeholder"
+
+[[contributes.ui]]
 slot = "management.sections"
 kind = "frame"
 types = ["dsh", "dsh-global"]
@@ -77,3 +86,12 @@ group = "runtime"
 order = 40
 requiresBackend = "placeholder"
 management = { header = "hidden" }
+
+[[contributes.ui]]
+slot = "dialogs"
+kind = "frame"
+types = ["dsh"]
+id = "node-policy"
+entry = "ui/node-policy/index.html"
+title = { en = "Node.js selection", zh = "Node.js 选择策略" }
+requiresBackend = "placeholder"

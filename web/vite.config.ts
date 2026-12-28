@@ -17,7 +17,7 @@ const HOST_MODULES: Record<string, string> = {
   vue: "../../__hanafubuki/vue.js",
 };
 
-import { PAGES, type PageId } from "./src/app/pages";
+import { BUILD_PAGES } from "./src/app/pages";
 
 /**
  * One page per build, `--mode <page>`: the entry HTML's `data-page` names it,
@@ -25,7 +25,8 @@ import { PAGES, type PageId } from "./src/app/pages";
  * in `ui/<page>/`. `scripts/build-pages.ts` runs this once per page.
  */
 export default defineConfig(({ mode }) => {
-  const page: PageId = PAGES.find((name) => name === mode) ?? PAGES[0];
+  const page: (typeof BUILD_PAGES)[number] =
+    BUILD_PAGES.find((name) => name === mode) ?? BUILD_PAGES[0];
   return {
     base: "./",
     plugins: [vue()],

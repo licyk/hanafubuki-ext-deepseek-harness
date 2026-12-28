@@ -10,7 +10,7 @@
  * type check first and then this.
  */
 
-import { PAGES } from "../src/app/pages";
+import { BUILD_PAGES } from "../src/app/pages";
 
 const web = `${import.meta.dir}/..`;
 const ENTRY = `${web}/index.html`;
@@ -21,7 +21,7 @@ const VITE = `${web}/node_modules/vite/bin/vite.js`;
 // `data-page` this stamps per page and puts back afterwards.
 const source = await Bun.file(ENTRY).text();
 
-for (const page of PAGES) {
+for (const page of BUILD_PAGES) {
   await Bun.write(ENTRY, source.replace("%PAGE%", page));
   const build = Bun.spawnSync(
     [process.execPath, VITE, "build", "--mode", page],
@@ -38,4 +38,4 @@ for (const page of PAGES) {
 }
 
 await Bun.write(ENTRY, source);
-console.log(`built ${PAGES.length} pages: ${PAGES.join(", ")}`);
+console.log(`built ${BUILD_PAGES.length} pages: ${BUILD_PAGES.join(", ")}`);

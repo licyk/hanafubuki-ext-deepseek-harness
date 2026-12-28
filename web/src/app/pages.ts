@@ -12,6 +12,15 @@ export const PAGES = ["versions", "node", "configuration"] as const;
 export type PageId = (typeof PAGES)[number];
 
 /**
+ * The `dialogs` frames, built the same way but mounted by their own page
+ * components rather than the management App.
+ */
+export const DIALOG_PAGES = ["node-policy"] as const;
+
+/** Every frame page the build writes into `ui/<page>/`. */
+export const BUILD_PAGES = [...PAGES, ...DIALOG_PAGES] as const;
+
+/**
  * The page this bundle was built as. The build stamps it on the entry HTML
  * (`data-page`), so a page needs no guessing from its URL; an HTML that names
  * none — the source served by `npm run dev`, say — takes the first. Read from
