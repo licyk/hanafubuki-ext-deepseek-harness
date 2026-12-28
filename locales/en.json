@@ -91,13 +91,7 @@
     "defaultNodeHelp": "Newest compatible LTS",
     "autoLtsHelp": "Same as the default",
     "apply": "Apply",
-    "cancel": "Cancel",
-    "switching": "Switching",
-    "switchingDetail": "The instance's task is running; this follows it.",
-    "switchDone": "The switch finished. The list shows the installed release.",
-    "switchStuck": "The switch has not reported for five minutes. Check the task in the Task Center.",
-    "actionFailed": "The action failed",
-    "dismiss": "Dismiss"
+    "cancel": "Cancel"
   },
   "operations": {
     "copy-user-home": "Copy from ~/.dsh"

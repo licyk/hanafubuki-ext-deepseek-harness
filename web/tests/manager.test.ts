@@ -77,14 +77,15 @@ describe("instance version actions", () => {
       throw new Error("declined");
     };
     await page.change("2.0.0-rc.1");
-    expect(page.cards.every((card) => card.kind !== "progress")).toBe(true);
+    expect(page.actionError).toBe("declined");
     expect(page.status?.installed).toBe(installed);
     expect(page.busy).toBe(false);
+    // A declined or failed request says so in the section; a started one is
+    // the host's task, and the page only follows the data.
     client.updateInstance = confirm;
     await page.change("2.0.0-rc.1");
     expect(changes).toEqual([[{ version: "2.0.0-rc.1" }, "reinstall"]]);
-    // The started switch shows as running until a poll sees the target.
-    expect(page.cards[0]?.kind).toBe("progress");
+    expect(page.actionError).toBe("");
   });
   test("Node changes pin the installed dsh including previews", async () => {
     for (const nodeVersion of ["", "lts", "latest", "1.0.0"]) {

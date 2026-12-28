@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import {
-  CornerStatusStack,
+  InfoBar,
   RefreshButton,
   SectionShell,
   UpdateHint,
@@ -99,6 +99,12 @@ function updateLatest() {
     </template>
 
     <div class="version-fill">
+      <InfoBar
+        :open="!!page.actionError"
+        severity="error"
+        :message="page.actionError"
+        @dismiss="page.actionError = ''"
+      />
       <dl class="kv-grid">
         <div>
           <dt>{{ page.t("currentVersion") }}</dt>
@@ -126,10 +132,5 @@ function updateLatest() {
         />
       </section>
     </div>
-    <CornerStatusStack
-      :entries="page.cards"
-      :dismiss-label="page.t('dismiss')"
-      @dismiss="page.dismiss"
-    />
   </SectionShell>
 </template>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import {
-  CornerStatusStack,
   SelectionDialog,
   RefreshButton,
   SectionShell,
@@ -126,6 +125,12 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
     </template>
 
     <div class="version-fill">
+      <InfoBar
+        :open="!!page.actionError"
+        severity="error"
+        :message="page.actionError"
+        @dismiss="page.actionError = ''"
+      />
       <dl class="kv-grid">
         <div>
           <dt>{{ page.t("currentRuntime") }}</dt>
@@ -155,11 +160,6 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
         />
       </section>
     </div>
-    <CornerStatusStack
-      :entries="page.cards"
-      :dismiss-label="page.t('dismiss')"
-      @dismiss="page.dismiss"
-    />
 
     <SelectionDialog
       v-if="policyPresence.present"
