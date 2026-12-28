@@ -2,21 +2,24 @@ body {
   margin: 0;
 }
 /* Every section hides the host's header, so the host hands the page its whole
- * height (`fill`); carry it down to the SectionShell, whose content region
- * scrolls, and let a list that opts into `fill` own the remaining height. */
+ * height (`fill`). Carry it down as a flex column — `AsyncRegion` and the
+ * shell below it flex into it — so the status stays put and only a list that
+ * opts into `fill` scrolls inside itself. */
 html,
 body,
 #app {
   height: 100%;
 }
 main {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
 }
 .stack {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1 1 auto;
   min-inline-size: 0;
   min-height: 0;
 }
@@ -67,7 +70,9 @@ main {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 0;
+  /* Room for the heading, the search box and three rows, so a stack of
+   * open InfoBars above cannot squeeze the list out of the section. */
+  min-height: 200px;
   margin-top: var(--space-3);
 }
 .version-history-section h4 {
