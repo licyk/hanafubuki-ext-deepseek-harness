@@ -66,7 +66,18 @@ describe("instance version actions", () => {
     expect(changes).toBeEmpty();
     await page.change("1.0.0", true);
     await page.change("1.0.0", true);
-    expect(changes).toEqual([[{ version: "" }, "update"]]);
+    // The upgrade names the target, so a catalogue drift between the check
+    // and the click cannot choose a different release.
+    expect(changes).toEqual([[{ version: "1.0.0" }, "update"]]);
+    // The running task holds further switches until the install ends.
+    await page.change("2.0.0-rc.1");
+    expect(changes).toHaveLength(1);
+    page.taskRunning = false;
+    await page.change("2.0.0-rc.1");
+    expect(changes).toEqual([
+      [{ version: "1.0.0" }, "update"],
+      [{ version: "2.0.0-rc.1" }, "update"],
+    ]);
     expect(page.status?.installed).toBe(installed);
   });
   test("a declined preview change leaves the version alone and can be retried", async () => {
@@ -84,7 +95,7 @@ describe("instance version actions", () => {
     // the host's task, and the page only follows the data.
     client.updateInstance = confirm;
     await page.change("2.0.0-rc.1");
-    expect(changes).toEqual([[{ version: "2.0.0-rc.1" }, "reinstall"]]);
+    expect(changes).toEqual([[{ version: "2.0.0-rc.1" }, "update"]]);
     expect(page.actionError).toBe("");
   });
   test("Node changes pin the installed dsh including previews", async () => {
@@ -93,7 +104,7 @@ describe("instance version actions", () => {
       await page.refresh();
       await page.change(nodeVersion);
       expect(changes).toEqual([
-        [{ version: installed, nodeVersion }, "reinstall"],
+        [{ version: installed, nodeVersion }, "update"],
       ]);
     }
     for (const options of [

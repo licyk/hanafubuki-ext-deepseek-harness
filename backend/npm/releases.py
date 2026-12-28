@@ -36,8 +36,12 @@ class Catalog:
     def resolve(
         self, selection: str, *, update: bool = False, installed: str | None = None, previews: bool = False
     ) -> Release:
-        """A normal update ignores pins and reaches the catalogue's latest target."""
-        if update or not selection:
+        """A named release resolves as itself on an update too: pinning a version is switching, not tracking.
+
+        An unnamed update reaches the catalogue's latest target and never
+        moves a newer installation backwards.
+        """
+        if not selection:
             target = self.latest(previews)
             if target is None:
                 raise SelectionError("noStable")

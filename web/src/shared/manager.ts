@@ -97,18 +97,20 @@ export function manager(id: PageId, client: Client) {
         (!page.catalog?.hasUpdate || page.catalog.latest !== value)
       )
         return;
+      // Node.js and dsh both move under the update operation: the instance is
+      // ready, its type offers one, and an update that fails or is cancelled
+      // restores the previous state instead of marking the install failed.
+      const mode = "update";
       const values =
         id === "node"
           ? { version: status.installed, nodeVersion: value }
-          : { version: automatic ? "" : value };
+          : { version: value };
       return page.act(async () => {
         // The switch is one click on a version the page already showed, and
         // the host's reinstall confirmation would ask about it a second time.
         page.taskRunning = true;
         try {
-          await client.updateInstance(values, automatic ? "update" : "reinstall", {
-            confirm: false,
-          });
+          await client.updateInstance(values, mode, { confirm: false });
         } catch (cause) {
           page.taskRunning = false;
           throw cause;

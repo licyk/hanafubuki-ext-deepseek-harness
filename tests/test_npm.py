@@ -62,7 +62,8 @@ def test_all_previews_never_install_automatically():
     assert catalog.stable is None
     assert not catalog.newer("0.1.0")
     assert catalog.resolve("0.2.3-rc.1").specifier == "@deepseek-ai/dsh@0.2.3-rc.1"
-    for choice, update in [("", False), ("0.5.0-alpha.1", True)]:
+    assert catalog.resolve("0.2.3-rc.1", update=True).specifier == "@deepseek-ai/dsh@0.2.3-rc.1"
+    for choice, update in [("", False), ("", True)]:
         with pytest.raises(SelectionError, match="noStable"):
             catalog.resolve(choice, update=update, installed="0.1.0")
 
@@ -83,7 +84,10 @@ def test_sorted_mixed_catalogue_and_update_policy():
     assert [x.version.text for x in catalog.releases] == ["2.0.0-rc.10", "2.0.0-rc.2", "1.0.1", "1.0.0"]
     stable = catalog.resolve("")
     assert stable.engine == ">=24" and stable.date == "2026-01-01"
-    assert catalog.resolve("2.0.0-rc.10", update=True, installed="1.0.1-rc.1") == stable
+    # An update naming a release resolves it, pins and all: naming is switching.
+    assert catalog.resolve("2.0.0-rc.2", update=True, installed="1.0.1").specifier.endswith("@2.0.0-rc.2")
+    # An unnamed update keeps the tracking policy: never below a newer install.
+    assert catalog.resolve("", update=True, installed="1.0.1-rc.1") == stable
     for current in ("2.0.0-rc.2", "1.0.1", "1.0.1+build"):
         with pytest.raises(SelectionError, match="alreadyCurrent"):
             catalog.resolve("", update=True, installed=current)

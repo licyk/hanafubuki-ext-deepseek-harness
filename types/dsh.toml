@@ -50,7 +50,6 @@ DSH_AGENTS_HOME = "{instance.root}/agents-home"
 name = "version"
 kind = "select"
 optionsSource = "dshVersions"
-clearOnUpdate = true
 label = { key = "ext.io.github.licyk.deepseek-harness.parameters.version" }
 help = { key = "ext.io.github.licyk.deepseek-harness.parameters.versionHelp" }
 default = ""

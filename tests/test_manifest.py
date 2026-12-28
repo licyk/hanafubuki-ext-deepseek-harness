@@ -98,7 +98,7 @@ class ManifestTest(unittest.TestCase):
         defaults = {parameter["name"]: parameter["default"] for parameter in document["install"]["parameters"]}
         self.assertEqual(defaults, {"version": "", "nodeVersion": ""})
         version, node = document["install"]["parameters"]
-        self.assertTrue(version["clearOnUpdate"])
+        self.assertNotIn("clearOnUpdate", version)
         self.assertEqual(version["optionsSource"], "dshVersions")
         self.assertEqual(node["optionsSource"], "nodeVersions")
         self.assertEqual([o["value"] for o in node["options"]], ["", "lts", "latest"])
