@@ -82,7 +82,7 @@ def check(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
 
 
 def query(ctx: Context, frame: str, method: str, instance_id: str, refresh: bool) -> dict[str, Any]:
-    if frame not in ("overview", "versions", "node", "configuration"):
+    if frame not in ("overview", "versions", "node", "configuration", "node-policy"):
         raise RpcError(INVALID_PARAMS, f"Unknown frame {frame}")
     if method not in ("status", "versions", "nodes", "checkUpdate"):
         raise RpcError(INVALID_PARAMS, f"Unknown method {method}")

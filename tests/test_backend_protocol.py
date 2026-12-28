@@ -421,7 +421,7 @@ class BackendProtocolTest(unittest.TestCase):
 
     def test_all_frames_follow_the_mount_and_home_switch(self):
         self.host.configuration = {"nodeVersion": "lts"}
-        for frame in ("versions", "node", "configuration", "overview"):
+        for frame in ("versions", "node", "configuration", "overview", "node-policy"):
             reply = self.host.request(
                 "ui.frame.call",
                 {
