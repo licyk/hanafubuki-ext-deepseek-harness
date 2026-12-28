@@ -13,6 +13,19 @@
     }
   },
   {
+    "key": "trackPreviews",
+    "kind": "boolean",
+    "default": true,
+    "label": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.trackPreviews"
+    },
+    "help": {
+      "kind": "key",
+      "key": "ext.io.github.licyk.deepseek-harness.settings.trackPreviewsHelp"
+    }
+  },
+  {
     "key": "npmRegistry",
     "kind": "text",
     "label": {

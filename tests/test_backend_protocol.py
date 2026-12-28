@@ -297,6 +297,7 @@ class BackendProtocolTest(unittest.TestCase):
 
     def test_preview_only_blocks_automatic_install_but_not_rediscovery(self):
         self.host.versions = {"0.4.0-rc.1": {}}
+        self.host.settings = {"trackPreviews": False}
         default = self.options("dshVersions")[0]
         self.assertIn("暂无正式版", default["label"])
         self.assertTrue(default["disabled"])
@@ -313,7 +314,24 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertFalse(self.check()["hasUpdate"])
         self.assertIsNone(self.check()["latest"])
 
-    def test_default_resolves_latest_stable_and_compatible_lts_before_install(self):
+    @NO_SHELL_NODE
+    def test_preview_tracking_reaches_the_highest_prerelease(self):
+        self.host.settings = {}
+        steps = self.plan("install", {})
+        self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+        self.install_dsh("0.4.0-rc.1")
+        answer = self.check()
+        self.assertFalse(answer["hasUpdate"])
+        self.assertEqual(answer["latest"], "0.4.0-rc.1")
+        self.install_dsh("0.3.0")
+        answer = self.check()
+        self.assertTrue(answer["hasUpdate"])
+        self.assertEqual(answer["latest"], "0.4.0-rc.1")
+        steps = self.plan("update", {})
+        self.assertEqual(steps[1]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+
+    def test_stable_channel_resolves_the_newest_stable_and_compatible_lts(self):
+        self.host.settings = {"trackPreviews": False}
         steps = self.plan("install", {})
         self.assertEqual([s["kind"] for s in steps], ["download", "write-file", "run", "run", "write-file"])
         self.assertIn("v26.13.1", steps[0]["url"])
@@ -323,7 +341,8 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertIn("nodeVersion=\n", steps[4]["content"])
 
     @NO_SHELL_NODE
-    def test_updates_never_follow_a_preview_or_change_the_runtime(self):
+    def test_stable_updates_never_follow_a_preview_or_change_the_runtime(self):
+        self.host.settings = {"trackPreviews": False}
         self.runtime()
         self.install_dsh("0.2.2")
         self.assertTrue(self.check()["hasUpdate"])
@@ -398,8 +417,9 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual(len(self.host.fetched), 1)
 
     def test_cache_is_namespaced_and_manual_refresh_reports_failure(self):
+        self.host.settings = {"trackPreviews": False}
         self.options("dshVersions")
-        self.host.settings = {"npmRegistry": "https://registry.npmmirror.com"}
+        self.host.settings = {"trackPreviews": False, "npmRegistry": "https://registry.npmmirror.com"}
         self.assertEqual(self.status()["registry"], "https://registry.npmmirror.com")
         self.assertEqual(len(self.host.fetched), 1)
         self.options("dshVersions")

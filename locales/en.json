@@ -20,7 +20,9 @@
     "nodeMirror": "Node.js download mirror",
     "nodeMirrorHelp": "Where Node.js releases are downloaded from, such as https://cdn.npmmirror.com/binaries/node. Empty: https://nodejs.org/dist.",
     "useInstanceHome": "Use an isolated DSH_HOME for each instance",
-    "useInstanceHomeHelp": "Each managed instance uses its own dsh-home. Turn off to inherit the system configuration. DSH_AGENTS_HOME stays isolated. Reopen services and terminals to apply. No files are moved."
+    "useInstanceHomeHelp": "Each managed instance uses its own dsh-home. Turn off to inherit the system configuration. DSH_AGENTS_HOME stays isolated. Reopen services and terminals to apply. No files are moved.",
+    "trackPreviews": "Follow prereleases",
+    "trackPreviewsHelp": "Updates may reach a prerelease, and the version list marks the highest one as latest. Turn off to reach stable releases only."
   },
   "issues": {
     "version": "Choose a complete published version, or leave empty to track stable releases.",

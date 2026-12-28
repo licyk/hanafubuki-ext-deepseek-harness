@@ -65,7 +65,10 @@ def plan(
     requested = spec.selected(values, "nodeVersion")
     try:
         package = ctx.sources.catalog().resolve(
-            wanted, update=kind == "update", installed=current.version.text if current else None
+            wanted,
+            update=kind == "update",
+            installed=current.version.text if current else None,
+            previews=ctx.sources.settings.previews,
         )
     except SelectionError as error:
         raise RpcError(REQUEST_FAILED, ctx.message(error.key, value=error.value)) from error

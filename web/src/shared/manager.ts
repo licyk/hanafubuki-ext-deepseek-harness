@@ -60,6 +60,9 @@ export function manager(id: PageId, client: Client) {
           if (!watching) return;
           if (state.installed === watching.version && state.node === watching.nodeVersion) {
             stopWatching();
+            // The list's installed badge follows the fresh catalogue, not
+            // the rows the page loaded before the task ran.
+            void page.refresh(true);
             page.cards = [
               {
                 id: "switch",

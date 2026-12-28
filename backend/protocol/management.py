@@ -63,11 +63,12 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
 
 
 def report(ctx: Context, data: Catalog, current: str | None) -> dict[str, Any]:
-    latest = data.stable
+    previews = ctx.sources.settings.previews
+    latest = data.latest(previews)
     return {
         "current": current,
         "latest": latest.version.text if latest else None,
-        "hasUpdate": data.newer(current),
+        "hasUpdate": data.newer(current, previews),
         "notes": ctx.message("noStable") if not latest else None,
     }
 

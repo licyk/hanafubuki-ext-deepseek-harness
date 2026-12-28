@@ -42,3 +42,8 @@ class Settings:
     @property
     def isolate(self) -> bool:
         return self.values.get("useInstanceHome", True) is not False
+
+    @property
+    def previews(self) -> bool:
+        """Whether an update may reach a prerelease; on unless turned off."""
+        return self.values.get("trackPreviews", True) is not False

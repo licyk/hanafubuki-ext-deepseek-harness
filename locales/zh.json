@@ -20,7 +20,9 @@
     "nodeMirror": "Node.js 下载镜像",
     "nodeMirrorHelp": "下载 Node.js 发行版的地址，例如 https://cdn.npmmirror.com/binaries/node。留空：https://nodejs.org/dist。",
     "useInstanceHome": "使用实例独立的 DSH_HOME",
-    "useInstanceHomeHelp": "启用后每个托管实例使用自身根目录中的 dsh-home。关闭后不指定 DSH_HOME，沿用系统配置。DSH_AGENTS_HOME 仍独立。请重启服务并重新打开终端。切换不会移动文件。"
+    "useInstanceHomeHelp": "启用后每个托管实例使用自身根目录中的 dsh-home。关闭后不指定 DSH_HOME，沿用系统配置。DSH_AGENTS_HOME 仍独立。请重启服务并重新打开终端。切换不会移动文件。",
+    "trackPreviews": "跟随测试版",
+    "trackPreviewsHelp": "更新可以到达测试版，版本列表将最高的版本标记为最新。关闭后只能更新到正式版。"
   },
   "issues": {
     "version": "请选择完整的已发布版本号，或留空跟踪正式版。",

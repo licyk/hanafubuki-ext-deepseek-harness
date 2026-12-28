@@ -14,21 +14,34 @@ class Catalog:
     def stable(self) -> Release | None:
         return next((row for row in self.releases if not row.version.preview), None)
 
+    def latest(self, previews: bool) -> Release | None:
+        """The release an update may reach: the highest one, or the highest stable.
+
+        Args:
+            previews: Whether prereleases are targets too.
+
+        Returns:
+            The newest release, or ``None`` when the filtered catalogue is empty.
+        """
+        return self.releases[0] if previews else self.stable
+
     def find(self, text: str) -> Release | None:
         return next((row for row in self.releases if row.version.text == text), None)
 
-    def newer(self, installed: str | None) -> bool:
+    def newer(self, installed: str | None, previews: bool = False) -> bool:
         current = parse(installed)
-        stable = self.stable
-        return current is not None and stable is not None and stable.version.compare(current) > 0
+        target = self.latest(previews)
+        return current is not None and target is not None and target.version.compare(current) > 0
 
-    def resolve(self, selection: str, *, update: bool = False, installed: str | None = None) -> Release:
-        """A normal update ignores pins and cannot downgrade a newer preview."""
+    def resolve(
+        self, selection: str, *, update: bool = False, installed: str | None = None, previews: bool = False
+    ) -> Release:
+        """A normal update ignores pins and reaches the catalogue's latest target."""
         if update or not selection:
-            target = self.stable
+            target = self.latest(previews)
             if target is None:
                 raise SelectionError("noStable")
-            if update and not self.newer(installed):
+            if update and not self.newer(installed, previews):
                 raise SelectionError("alreadyCurrent" if parse(installed) else "missingVersion")
         else:
             target = self.find(selection)
