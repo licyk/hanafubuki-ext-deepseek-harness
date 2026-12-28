@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import {
   BaseDialog,
-  BaseInput,
   InfoBar,
   RadioMarker,
   RefreshButton,
@@ -58,16 +57,6 @@ const entries = computed<VersionListEntry[]>(() =>
     disabledReason: item.disabled || undefined,
   })),
 );
-
-const query = ref("");
-const filteredEntries = computed(() => {
-  const value = query.value.trim().toLowerCase();
-  return value
-    ? entries.value.filter((row) =>
-        [row.id, ...(row.badges ?? [])].join(" ").toLowerCase().includes(value),
-      )
-    : entries.value;
-});
 
 /*
  * The policy dialog: a draft selection is applied on confirm, so opening it
@@ -181,21 +170,13 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
 
       <section class="version-history-section">
         <h4>{{ page.t("nodeVersions") }}</h4>
-        <BaseInput
-          class="search"
-          type="search"
-          :model-value="query"
-          :placeholder="page.t('filter')"
-          :aria-label="page.t('filter')"
-          @update:model-value="(value) => (query = String(value ?? ''))"
-        />
         <VersionEntryList
-          :entries="filteredEntries"
-          :source-key="'node-' + query"
+          :entries="entries"
+          source-key="node"
           :switchable="unlocked"
           :busy="page.busy || page.submitted || page.loading || !!page.error"
           fill
-          :empty-text="query ? page.t('noMatches') : page.t('noVersions')"
+          :empty-text="page.t('noVersions')"
           @activate="(id) => page.change(id)"
         />
       </section>

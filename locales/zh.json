@@ -51,8 +51,6 @@
     "updateHint": "有新版本可用。点击“{value}”按钮即可更新。",
     "versionUpdateAvailable": "内核有可用更新",
     "versions": "版本",
-    "filter": "搜索版本号或标签",
-    "noMatches": "没有匹配的版本",
     "switchTo": "切换到版本 {value}",
     "stop": "请先停止实例再切换版本。",
     "globalWarning": "切换会修改全局 npm 安装，其他使用该前缀的应用也会受到影响。",

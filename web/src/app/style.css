@@ -27,10 +27,6 @@ main {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.search {
-  width: 100%;
-  min-width: 0;
-}
 
 /* The status grid and the list section below it, shared by Versions and
  * Node.js: status at its natural height, the list flexing into what remains

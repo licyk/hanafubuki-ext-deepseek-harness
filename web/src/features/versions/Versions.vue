@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import {
-  BaseInput,
   InfoBar,
   RefreshButton,
   SectionShell,
@@ -17,7 +16,6 @@ const props = defineProps<{ page: Page }>();
 
 const status = computed(() => props.page.status);
 const catalog = computed(() => props.page.catalog);
-const query = ref("");
 
 const entries = computed<VersionListEntry[]>(() =>
   (catalog.value?.rows ?? []).map((item) => ({
@@ -31,15 +29,6 @@ const entries = computed<VersionListEntry[]>(() =>
     disabledReason: item.disabled || undefined,
   })),
 );
-
-const filteredEntries = computed(() => {
-  const value = query.value.trim().toLowerCase();
-  return value
-    ? entries.value.filter((row) =>
-        [row.id, ...(row.badges ?? [])].join(" ").toLowerCase().includes(value),
-      )
-    : entries.value;
-});
 
 const latestRow = computed(() =>
   catalog.value?.rows.find((row) => row.version === catalog.value?.latest),
@@ -125,21 +114,13 @@ function updateLatest() {
 
       <section class="version-history-section">
         <h4>{{ page.t("versions") }}</h4>
-        <BaseInput
-          class="search"
-          type="search"
-          :model-value="query"
-          :placeholder="page.t('filter')"
-          :aria-label="page.t('filter')"
-          @update:model-value="(value) => (query = String(value ?? ''))"
-        />
         <VersionEntryList
-          :entries="filteredEntries"
-          :source-key="'versions-' + query"
+          :entries="entries"
+          source-key="versions"
           :switchable="!status?.running"
           :busy="page.busy || page.submitted || page.loading || !!page.error"
           fill
-          :empty-text="query ? page.t('noMatches') : page.t('noVersions')"
+          :empty-text="page.t('noVersions')"
           @activate="(id) => page.change(id)"
         />
       </section>

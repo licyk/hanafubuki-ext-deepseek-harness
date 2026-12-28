@@ -51,8 +51,6 @@
     "updateHint": "A new version is available. Click \"{value}\" to apply it.",
     "versionUpdateAvailable": "Kernel update available",
     "versions": "Versions",
-    "filter": "Search versions and labels",
-    "noMatches": "No matching versions",
     "switchTo": "Switch to version {value}",
     "stop": "Stop the instance before switching versions.",
     "globalWarning": "Switching changes the global npm installation for other applications too.",
