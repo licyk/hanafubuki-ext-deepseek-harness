@@ -23,9 +23,8 @@ main {
   min-inline-size: 0;
   min-height: 0;
 }
-.fact {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
+.configuration-value {
+  user-select: text;
 }
 
 /* The status grid and the list section below it, shared by Versions and

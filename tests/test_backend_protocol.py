@@ -201,7 +201,10 @@ class BackendProtocolTest(unittest.TestCase):
         self.install_dsh("0.4.0-rc.1")
         params = {"panel": "overview", "block": "runtime", "context": {"instanceId": "dsh-1"}}
         answer = self.host.request("ui.panel.query", params)
-        self.assertIn({"label": "dsh", "value": "0.4.0-rc.1"}, answer["result"]["rows"])
+        block = json.loads((ROOT / "schemas" / "overview.json").read_text(encoding="utf-8"))["blocks"][0]
+        self.assertEqual(block["kind"], "table")
+        columns = [column["key"] for column in block["columns"]]
+        self.assertIn(["dsh", "0.4.0-rc.1"], [[row[key] for key in columns] for row in answer["result"]["rows"]])
         self.assertFalse(self.host.fetched)
 
     def test_launch_plan(self) -> None:
@@ -483,14 +486,17 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertIsNone(self.status()["homePath"])
         self.assertEqual(self.status()["agentsPath"], str(self.root / "agents-home"))
 
-    def test_only_the_confirmed_operation_returns_a_copy_plan(self):
+    def test_only_the_maintenance_operation_returns_a_copy_plan(self):
         source = self.user / ".dsh"
         source.mkdir()
         (source / "state").write_text("private")
+        agents = self.user / ".agents"
+        agents.mkdir()
+        (agents / "profile").write_text("agent")
         params = {"type": TYPE_ID, "instance": self.instance}
         method = "provider.manage.copy-user-home"
         rejected = self.host.request(
-            "ui.frame.call", {"frame": "configuration", "method": "copyHome", "context": {"instanceId": "dsh-1"}}
+            "ui.frame.call", {"frame": "configuration", "method": "copy-user-home", "context": {"instanceId": "dsh-1"}}
         )
         self.assertEqual(rejected["error"]["code"], -32602)
         self.host.running = True
@@ -511,6 +517,7 @@ class BackendProtocolTest(unittest.TestCase):
             command, text=True, env={**os.environ, "HOME": str(self.user), "USERPROFILE": str(self.user)}
         )
         self.assertNotIn("private", summary)
+        self.assertEqual((self.root / "agents-home" / "profile").read_text(), "agent")
         self.assertEqual((self.root / "dsh-home" / "state").read_text(), "private")
         self.assertEqual(
             subprocess.check_output(

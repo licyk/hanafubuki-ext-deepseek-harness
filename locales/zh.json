@@ -72,9 +72,9 @@
     "paths": "配置目录",
     "homeHelp": "切换后请重启服务并重新打开终端。已有文件保留在原处，DSH_AGENTS_HOME 始终按实例隔离。",
     "settings": "扩展设置",
-    "copy": "复制缺失配置…",
-    "copyHelp": "请先停止实例。复制 ~/.dsh 和 ~/.agents 中缺失的文件前，需要确认是否包含凭据和会话。",
-    "copyUnavailable": "未找到可复制的用户目录，或实例正在运行。",
+    "copyIsolation": "请在扩展设置中启用实例独立配置，并停止实例后再复制。",
+    "copyHelp": "从 ~/.dsh 和 ~/.agents 补齐缺失的文件，保留实例已有的文件。",
+    "copyUnavailable": "未找到可复制的 ~/.dsh 或 ~/.agents 目录。",
     "started": "已启动维护，请在任务中心查看结果。",
     "stale": "刷新失败，当前显示上次成功读取的数据。",
     "registry": "npm 源",
@@ -91,10 +91,12 @@
     "defaultNodeHelp": "最新的兼容 LTS",
     "autoLtsHelp": "与默认相同",
     "apply": "应用",
-    "cancel": "取消"
-  },
-  "operations": {
-    "copy-user-home": "从 ~/.dsh 复制"
+    "cancel": "取消",
+    "copyTitle": "复制 dsh 配置",
+    "copy": "复制缺失配置…",
+    "copyConfirm": "确认复制",
+    "copyWarning": "将用户目录 ~/.dsh 和 ~/.agents 中缺失的文件复制到当前实例？文件可能包含登录凭据和会话。已有文件不会被覆盖。复制完成前请勿启动实例。",
+    "copyRunning": "请先停止实例，再复制配置。"
   },
   "notices": {
     "nodeUnreadable": "所选的 Node.js 无法回应 `--version`：{program}。请在实例的路径中选择一个 bin/node（Windows 上为 node.exe）可运行的文件夹，或改用托管的 Node.js。",
@@ -104,7 +106,6 @@
     "legacyGlobal": "此实例是早期版本以独立 DeepSeek Harness 接入的全局 npm 安装（{prefix}），Hanafubuki 不会为它制定计划。请仅删除其记录（「仅删除记录」会保留所有文件），然后重新扫描该文件夹：它会以 DeepSeek Harness（全局 npm 安装）接入。",
     "copyGlobal": "仅在托管实例启用独立 DSH_HOME 时可复制配置。",
     "notInstalled": "此实例尚未安装 DeepSeek Harness。",
-    "copyResult": "已完成配置导入，文件数量见任务日志。",
     "noStable": "暂无正式版，请手动选择预览版。",
     "alreadyCurrent": "暂无更高的正式版。",
     "missingVersion": "无法确定当前 dsh 版本，请先用重装修复。",
@@ -116,7 +117,8 @@
     "noNpm": "未提供 npm",
     "noPlatform": "缺少 {platform} 安装包",
     "requiresNode": "需要 Node.js {engine}",
-    "latestStable": "最新正式版 · {value}"
+    "latestStable": "最新正式版 · {value}",
+    "copyResult": "已提交配置复制任务，请在任务中心查看进度和结果。"
   },
   "globalType": {
     "name": "DeepSeek Harness（全局 npm 安装）",

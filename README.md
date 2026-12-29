@@ -4,14 +4,14 @@
 
 ## 安装与使用
 
-在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.70, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
+在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.74, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
 
 ### 选择版本
 
 | 操作 | 实际行为 |
 | --- | --- |
-| 新装，dsh 留空 | 选择最高正式版。若上游只有预览版，请在列表中明确选择一个 RC |
-| 普通检查和更新 | 比较已安装版本与最高正式版。更新清除原先固定的选择。预览版较新时不会降级，只有预览版时不会自动安装 |
+| 新装，dsh 留空 | 默认选择最新版本，包含预览版。关闭扩展设置中的「跟随测试版」后，只选择正式版 |
+| 普通检查和更新 | 按「跟随测试版」设置检查新版本。未指定具体版本时，更新不会降级。可在版本列表中手动切换到指定版本 |
 | 实例管理 → 版本 | 同一列表按版本从高到低显示正式版和预览版。可刷新，在停止后确认切换到确切版本 |
 | Node.js 下拉框 | 初始为默认、`lts`、`latest`。默认值为空，行为与 `lts` 相同。后台加载后在原有选项下面显示完整目录和不可用原因 |
 | 实例管理 → Node.js | 实测版本、dsh 的要求和当前选择策略；在列表中切换到确切版本，或通过右上角的「选择策略…」改为默认、`lts` 或 `latest`。切换托管运行时会保留当前 dsh 并重装依赖。外部 Node.js 和全局前缀只能查看 |
@@ -23,7 +23,7 @@
 
 **设置 → 扩展 → DeepSeek Harness → 使用实例独立的 DSH_HOME** 默认开启。它对所有托管实例生效，每个实例使用自己的 `<实例根目录>/dsh-home`。关闭时扩展不指定 `DSH_HOME`，沿用系统环境，未设置时由 dsh 使用默认目录 `~/.dsh`。`DSH_AGENTS_HOME` 仍为该实例的 `agents-home`。请重启服务并重新打开终端。开关不删除或搬迁文件。
 
-**实例管理 → 配置** 显示生效路径并提供设置入口。启用隔离、实例已停止时，可通过维护操作确认从 `~/.dsh` 和 `~/.agents` 补齐缺失文件。凭据和会话可能一同复制。跳过链接和已有文件。每个托管实例有自己的 `core/.npmrc` 和 npm 前缀；npm 的下载缓存使用宿主共享缓存中该扩展的目录，旧宿主或全局前缀沿用各自的缓存配置。
+**实例管理 → 配置** 显示生效路径并提供设置入口。启用隔离、实例已停止时，可在配置目录下方点击「复制缺失配置…」，确认后从 `~/.dsh` 和 `~/.agents` 补齐缺失文件。凭据和会话可能一同复制。跳过链接和已有文件，复制完成前请保持实例停止。每个托管实例有自己的 `core/.npmrc` 和 npm 前缀；npm 的下载缓存使用宿主共享缓存中该扩展的目录，旧宿主或全局前缀沿用各自的缓存配置。
 
 **发现已有安装** 可附加原托管目录，也可附加同一 npm 全局前缀中已有的 dsh 和 Node.js。全局类型沿用用户环境，在其中切换 dsh 会修改用户的全局安装。扩展不替换该前缀的 Node.js。旧版误登记为普通实例的全局目录会被拒绝，请选择**仅删除记录**后重新扫描，务必保留文件。
 
@@ -31,15 +31,17 @@
 
 - 可在扩展设置调整 npm 注册表和 Node.js 镜像。使用完整 HTTP(S) 基地址，不能包含凭据、查询或片段。默认使用 [npm](https://registry.npmjs.org/@deepseek-ai%2Fdsh) 和 [Node.js](https://nodejs.org/dist/index.json)。自定义源可能由后端直接访问，请仅填可信地址。
 - 列表不可用时检查来源并使用右上角的刷新。旧列表可能来自缓存。安装前根据目标平台核对 `SHASUMS256.txt`，再检查 Node.js、npm 和 dsh 版本。Linux musl 用户需选择提供匹配包的镜像。
-- 终端中 `dsh web` 输出的启动地址已去掉查询和片段。登录信息通过宿主打开网页所用的通道交接，请勿分享带令牌的地址。
+- 终端中 `dsh web` 输出的启动地址已去掉查询和片段。顶部栏的外部浏览器按钮使用本次启动时 dsh 提供的完整登录地址，标签页菜单仍打开当前页面。请勿分享带令牌的地址。
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.70, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.74, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
 
-- **Versions** lists all npm releases together. An empty `version` requests the highest stable version. If there are only previews, pick one explicitly. A normal update discards the old dsh pin, never follows a preview and never downgrades a newer preview. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
+- **Versions** lists all npm releases together. An empty `version` selects the latest release, including previews by default. Turn off preview tracking in extension settings to follow stable releases only. Automatic updates never downgrade a newer installation. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
-- **Configuration** shows directories, links to extension settings and offers a confirmed maintenance action to copy only missing files from `~/.dsh` and `~/.agents`. These may contain credentials and sessions. The action skips links and requires a stopped, isolated instance. The isolation switch defaults on and sets `DSH_HOME` to each managed instance's own `dsh-home`. Turning it off leaves the inherited environment intact. `DSH_AGENTS_HOME` still points to `agents-home`. Restart and open a fresh terminal. Existing files stay in place.
+- **Configuration** shows directories, links to extension settings and offers an in-page confirmation to copy only missing files from `~/.dsh` and `~/.agents`. These may contain credentials and sessions. The action skips links and requires an isolated instance. Keep the instance stopped until copying finishes. The isolation switch defaults on and sets `DSH_HOME` to each managed instance's own `dsh-home`. Turning it off leaves the inherited environment intact. `DSH_AGENTS_HOME` still points to `agents-home`. Restart and open a fresh terminal. Existing files stay in place.
+
+The toolbar opens the login URL reported by dsh for this launch. The tab menu opens the current page. Keep login URLs private.
 
 ### Storage and discovery
 
@@ -69,15 +71,15 @@ The Node.js selector follows the [fnm](https://github.com/Schniz/fnm) index appr
 
 ## Development
 
-`backend/protocol/` adapts API 2 to `instances/`, `configuration/`, `npm/` and `node/`. `web/src/app/` owns frame events, `shared/` the state and version list, and `features/` the three sections. The host serves Vue, frame components, motion and tokens. Build all pages before packaging. Use Python 3.11+, Node.js, npm and Bun. For launcher tests, place [sd-webui-all-in-one](https://github.com/licyk/sd-webui-all-in-one) beside this checkout or set `SD_WEBUI_ALL_IN_ONE_PATH`.
+`backend/protocol/` adapts API 2 to `instances/`, `configuration/`, `npm/` and `node/`. `web/src/app/` owns frame events, `shared/` the state and version list, and `features/` the three sections. The host serves Vue, frame components, motion and tokens. The generated `ui/` directory is ignored by Git. Build all pages before linking a checkout, running the package tests or creating a release. The overview schema lives in `schemas/overview.json`. Use Python 3.11+, Node.js, npm and Bun. For launcher tests, place [sd-webui-all-in-one](https://github.com/licyk/sd-webui-all-in-one) beside this checkout or set `SD_WEBUI_ALL_IN_ONE_PATH`.
 
 ```sh
 python -m pip install -r requirements.txt 'pykardia[host]==0.7.0' pytest ruff ty
+(cd web && npm ci --no-bin-links && bun run typecheck && bun run test && bun run build)
 python -m ruff check .
 python -m pytest -q
 HFX_NETWORK_TESTS=1 python -m pytest tests/test_network.py
 python -m ty check --extra-search-path . --extra-search-path ../sd-webui-all-in-one --extra-search-path ../sd-webui-all-in-one/sd_webui_all_in_one/patcher .
-(cd web && npm ci --no-bin-links && bun run typecheck && bun run test && bun run build)
 python scripts/package.py
 ```
 

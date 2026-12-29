@@ -6,7 +6,7 @@ import { translate, message, type Key } from "./text";
 
 type Client = Pick<
   typeof Frame,
-  "call" | "read" | "updateInstance" | "openSettings" | "openManagementSection"
+  "call" | "read" | "updateInstance" | "openSettings"
 >;
 const extension = "extension:io.github.licyk.deepseek-harness";
 
@@ -28,6 +28,7 @@ export function manager(id: PageId, client: Client) {
     busy: false,
     error: "",
     actionError: "",
+    copyNotice: "",
     taskRunning: false,
     status: shallowRef<Status | null>(null),
     catalog: shallowRef<Catalog | null>(null),
@@ -117,13 +118,16 @@ export function manager(id: PageId, client: Client) {
         }
       });
     },
+    copy() {
+      if (id !== "configuration" || !page.status?.canCopyHome || page.error || page.loading) return;
+      return page.act(async () => {
+        page.copyNotice = "";
+        const result = await client.call<{ notice: string | null }>("copy-user-home");
+        page.copyNotice = result.notice ?? "";
+      });
+    },
     settings() {
       return page.act(() => client.openSettings(extension));
-    },
-    copy() {
-      return page.act(() =>
-        client.openManagementSection(extension + ":operations"),
-      );
     },
   });
   return page;

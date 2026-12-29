@@ -74,7 +74,7 @@ def install_steps(
     return [*node_steps(node), *dsh_steps(layout, values, package, node_text, registry, cache)]
 
 
-def node_steps(node: NodeRelease) -> list[dict[str, Any]]:
+def node_steps(node: NodeRelease | None) -> list[dict[str, Any]]:
     """The Node.js runtime's own steps: the download, replaced in whole."""
     if node is None:
         return []

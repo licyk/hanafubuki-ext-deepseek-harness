@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import {
-  DescriptionList,
+  ConfirmDialog,
   InfoBar,
   RefreshButton,
   SectionShell,
+  SettingsGroup,
+  SettingsRow,
   StatusBadge,
+  useDeferredPresence,
 } from "@hanafubuki/extension-sdk/ui";
+import Icon from "../../shared/Icon.vue";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
 
@@ -14,10 +18,29 @@ const props = defineProps<{ page: Page; status: Status }>();
 
 const global = computed(() => props.status.nodeSource === "prefix");
 
+const confirming = ref(false);
+const dialog = useDeferredPresence(
+  () => confirming.value,
+  () => (confirming.value = false),
+);
+const copyHelp = computed(() => {
+  const { status, page } = props;
+  if (!status.homePath) return page.t("copyIsolation");
+  if (status.running) return page.t("copyRunning");
+  return page.t(status.canCopyHome ? "copyHelp" : "copyUnavailable");
+});
+const copyDisabled = computed(
+  () => !props.status.canCopyHome || props.page.loading || !!props.page.error,
+);
+
+async function copy() {
+  await props.page.copy();
+  confirming.value = false;
+}
+
 const rows = computed(() => {
   const { page, status } = props;
   return [
-    { label: "DSH_HOME", value: status.homePath || page.t("system") },
     {
       label: "DSH_AGENTS_HOME",
       value: status.agentsPath || page.t("agentsDefault"),
@@ -40,11 +63,6 @@ const rows = computed(() => {
     :has-content="!!page.status"
     @retry="page.refresh(true)"
   >
-    <template #hint>
-      <StatusBadge :tone="status.homePath ? 'success' : 'neutral'">{{
-        page.t(status.homePath ? "isolated" : "inherited")
-      }}</StatusBadge>
-    </template>
     <template #actions>
       <RefreshButton
         :busy="page.loading"
@@ -52,32 +70,72 @@ const rows = computed(() => {
         :label="page.t('refresh')"
         @click="page.refresh(true)"
       />
-    <button
-      v-if="!global"
-      type="button"
-      class="btn"
-      :disabled="page.busy"
-      @click="page.settings()"
-    >
-      {{ page.t("settings") }}
-    </button>
-    <button
-      v-if="!global && status.homePath"
-      type="button"
-      class="btn"
-      :disabled="page.busy || !status.canCopyHome"
-      @click="page.copy()"
-    >
-      {{ page.t("copy") }}
-    </button>
+      <button
+        v-if="!global"
+        type="button"
+        class="btn"
+        :disabled="page.busy"
+        @click="page.settings()"
+      >
+        <Icon name="settings" />
+        {{ page.t("settings") }}
+      </button>
     </template>
 
-    <DescriptionList class="fact" :rows="rows" />
+    <SettingsGroup>
+      <SettingsRow title="DSH_HOME" :stacked="page.compact">
+        <template #description>
+          <span class="configuration-value">{{ status.homePath || page.t("system") }}</span>
+        </template>
+        <StatusBadge :tone="status.homePath ? 'success' : 'neutral'">
+          {{ page.t(status.homePath ? "isolated" : "inherited") }}
+        </StatusBadge>
+      </SettingsRow>
+      <SettingsRow v-for="row in rows" :key="row.label" :title="row.label">
+        <template #description>
+          <span class="configuration-value">{{ row.value }}</span>
+        </template>
+      </SettingsRow>
+      <SettingsRow
+        v-if="!global"
+        :title="page.t('copyTitle')"
+        :description="copyHelp"
+        :stacked="page.compact"
+      >
+        <button
+          type="button"
+          class="btn"
+          :disabled="page.busy || copyDisabled"
+          @click="confirming = true"
+        >
+          <Icon name="copy" />
+          {{ page.t("copy") }}
+        </button>
+      </SettingsRow>
+    </SettingsGroup>
 
-  <InfoBar
-    :open="!!status.homePath"
-    severity="info"
-    :message="page.t(status.canCopyHome ? 'copyHelp' : 'copyUnavailable')"
-  />
+    <InfoBar
+      :open="!!page.actionError"
+      severity="error"
+      :message="page.actionError"
+      @dismiss="page.actionError = ''"
+    />
+    <InfoBar
+      :open="!!page.copyNotice"
+      severity="info"
+      :message="page.copyNotice"
+      @dismiss="page.copyNotice = ''"
+    />
+    <ConfirmDialog
+      v-if="dialog.present"
+      :open="dialog.open"
+      :title="page.t('copyTitle')"
+      :message="page.t('copyWarning')"
+      :confirm-label="page.t('copyConfirm')"
+      :confirm-disabled="copyDisabled"
+      :busy="page.busy"
+      @confirm="copy"
+      @close="dialog.closed"
+    />
   </SectionShell>
 </template>

@@ -72,9 +72,9 @@
     "paths": "Configuration directories",
     "homeHelp": "The switch applies on the next start or new terminal. Existing files stay in place. DSH_AGENTS_HOME remains per instance.",
     "settings": "Extension settings",
-    "copy": "Import missing files…",
-    "copyHelp": "The instance must be stopped. Review the confirmation before copying credentials and sessions from ~/.dsh and ~/.agents.",
-    "copyUnavailable": "No source directories found, or this instance is running.",
+    "copyIsolation": "Enable isolated configuration in Extension settings and stop the instance before importing.",
+    "copyHelp": "Copy missing files from ~/.dsh and ~/.agents without replacing existing files.",
+    "copyUnavailable": "No source directory found at ~/.dsh or ~/.agents.",
     "started": "Maintenance started. Follow the task for the result.",
     "stale": "Refresh failed. Showing the last successful result.",
     "registry": "npm registry",
@@ -91,10 +91,12 @@
     "defaultNodeHelp": "Newest compatible LTS",
     "autoLtsHelp": "Same as the default",
     "apply": "Apply",
-    "cancel": "Cancel"
-  },
-  "operations": {
-    "copy-user-home": "Copy from ~/.dsh"
+    "cancel": "Cancel",
+    "copyTitle": "Import dsh configuration",
+    "copy": "Import missing files…",
+    "copyConfirm": "Import",
+    "copyWarning": "Import missing files from ~/.dsh and ~/.agents into this instance? They may contain credentials and sessions. Existing files are kept. Keep the instance stopped until the import finishes.",
+    "copyRunning": "Stop the instance before importing."
   },
   "notices": {
     "nodeUnreadable": "The Node.js you chose does not answer `--version`: {program}. Choose a folder whose bin/node (node.exe on Windows) runs, or the managed Node.js, in the instance's Paths.",
@@ -104,7 +106,6 @@
     "legacyGlobal": "This instance is a global npm install ({prefix}) that an earlier version attached as an isolated DeepSeek Harness; Hanafubuki will not plan for it. Delete its record only (Delete record only keeps every file), then scan the folder again: it is attached as DeepSeek Harness (global npm install).",
     "copyGlobal": "Configuration import requires an isolated DSH_HOME on a managed instance.",
     "notInstalled": "DeepSeek Harness is not installed in this instance yet.",
-    "copyResult": "Configuration import completed. See the task log for file counts.",
     "noStable": "No stable release yet. Choose a preview manually.",
     "alreadyCurrent": "No newer stable release is available.",
     "missingVersion": "Read the installed dsh version before updating. Use reinstall to repair it.",
@@ -116,7 +117,8 @@
     "noNpm": "No bundled npm",
     "noPlatform": "No {platform} archive",
     "requiresNode": "Requires Node.js {engine}",
-    "latestStable": "Latest stable · {value}"
+    "latestStable": "Latest stable · {value}",
+    "copyResult": "Configuration import submitted. See Task Center for progress and results."
   },
   "globalType": {
     "name": "DeepSeek Harness (global npm install)",

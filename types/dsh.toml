@@ -70,11 +70,7 @@ default = ""
 [management]
 # `update-check`: the application's update check (daily, and the card's
 # button) asks the backend (`provider.checkUpdate`).
-# `copy-user-home`: copies `~/.dsh` and `~/.agents` into the instance's homes.
 operations = ["update", "terminal", "update-check", "copy-user-home"]
-
-[management.forms.copy-user-home]
-confirm = { en = "Copy missing files from ~/.dsh and ~/.agents to this stopped instance? They may contain private credentials and sessions. Existing files are kept.", zh = "确定将 ~/.dsh 和 ~/.agents 中缺失的文件复制到此已停止的实例？其中可能包含凭据和会话。已有文件会保留。" }
 
 [[servers]]
 role = "web"
@@ -82,6 +78,7 @@ port = { allocate = true }
 readiness = { captured = true, timeoutSeconds = 180 }
 restart = "on-failure"
 webview = true
+externalBrowserPath = "{launch.url}"
 
 # What this extension installs: an instance root holding `core` (the npm
 # prefix with dsh) and `node` (the Node.js it downloaded).

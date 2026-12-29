@@ -50,7 +50,7 @@ class ManifestTest(unittest.TestCase):
     def test_manifest(self) -> None:
         document = manifest()
         self.assertEqual(document["id"], EXTENSION_ID)
-        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.70, <0.5", "api": 2})
+        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.74, <0.5", "api": 2})
         self.assertEqual(
             document["update"],
             {"url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"},
@@ -92,6 +92,8 @@ class ManifestTest(unittest.TestCase):
             program = node["executable"]["windows" if platform == "windows" else "unix"]
             self.assertEqual(own.node, f"{{component.node}}/{program}")
         self.assertEqual(document["runtime"], {"kind": "none"})
+        [frame] = [entry for entry in manifest()["contributes"]["ui"] if entry.get("id") == "configuration"]
+        self.assertEqual(frame["management"]["operations"], ["copy-user-home"])
         self.assertEqual(document["management"]["operations"], ["update", "terminal", "update-check", "copy-user-home"])
         self.assertNotIn("steps", document.get("install", {}))
         self.assert_web_server(document)
@@ -103,7 +105,6 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(node["optionsSource"], "nodeVersions")
         self.assertEqual([o["value"] for o in node["options"]], ["", "lts", "latest"])
         self.assertFalse(node.get("advanced"))
-        self.assertIn("confirm", document["management"]["forms"]["copy-user-home"])
         [own] = document["discovery"]
         self.assertEqual(own["markers"], ["core/node_modules/@deepseek-ai/dsh/package.json", "node"])
         self.assertNotIn("components", own)
@@ -146,6 +147,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(server["readiness"], {"captured": True, "timeoutSeconds": 180})
         self.assertEqual(server["port"], {"allocate": True})
         self.assertTrue(server["webview"])
+        self.assertEqual(server["externalBrowserPath"], "{launch.url}")
         self.assertEqual(server["restart"], "on-failure")
 
     def test_environment_isolates_npm_node_and_dsh(self) -> None:
@@ -305,7 +307,7 @@ class PackageTest(unittest.TestCase):
             "launcher/start-dsh.mjs",
             "launcher/intercept.mjs",
             "launcher/open-stub.mjs",
-            "ui/overview.json",
+            "schemas/overview.json",
             "ui/node/index.html",
             "ui/configuration/index.html",
             "ui/versions/index.html",

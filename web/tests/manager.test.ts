@@ -50,9 +50,6 @@ function setup(
     async openSettings(path: string) {
       requests.push(path);
     },
-    async openManagementSection(path: string) {
-      requests.push(path);
-    },
   };
   return { client, page: manager(id, client), requests, changes };
 }
@@ -145,15 +142,27 @@ describe("instance version actions", () => {
     expect(page.error).toBe("");
     expect(requests.at(-1)).toEqual(["nodes", { refresh: true }]);
   });
-  test("configuration sends the user to the host for writes", async () => {
+  test("configuration requests its declared operation and displays the returned notice", async () => {
+    const { page, requests, client } = setup("configuration");
+    await page.refresh();
+    await page.copy();
+    expect(requests).toEqual([["status", undefined]]);
+    page.status!.canCopyHome = true;
+    client.call = async <T>(name: string) => {
+      requests.push(name);
+      return { notice: "Import submitted" } as T;
+    };
+    await page.copy();
+    expect(requests.at(-1)).toBe("copy-user-home");
+    expect(page.copyNotice).toBe("Import submitted");
+  });
+  test("configuration opens extension settings without changing management sections", async () => {
     const { page, requests } = setup("configuration");
     await page.refresh();
     await page.settings();
-    await page.copy();
     expect(requests).toEqual([
       ["status", undefined],
       "extension:io.github.licyk.deepseek-harness",
-      "extension:io.github.licyk.deepseek-harness:operations",
     ]);
   });
 });

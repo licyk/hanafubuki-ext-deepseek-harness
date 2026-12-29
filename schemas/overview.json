@@ -10,7 +10,17 @@
   "blocks": [
     {
       "id": "runtime",
-      "kind": "info",
+      "kind": "table",
+      "columns": [
+        {
+          "key": "label",
+          "label": { "kind": "literal", "text": { "en": "Property", "zh": "项目" } }
+        },
+        {
+          "key": "value",
+          "label": { "kind": "literal", "text": { "en": "Value", "zh": "当前值" } }
+        }
+      ],
       "title": {
         "kind": "literal",
         "text": {

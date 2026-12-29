@@ -2,13 +2,9 @@
 import { defineComponent, h } from "vue";
 import { ExtensionIcon } from "@hanafubuki/extension-sdk/ui";
 
-defineProps<{ name: string; size?: 12 | 16 | 20 | 24 }>();
+const icon = defineProps<{ name: string; size?: 12 | 16 | 20 | 24 }>();
 
-/**
- * The host resolves `name` from its Lucide catalogue asynchronously; until it
- * does (or when a name is missing) draw the update action's circle-arrow-up
- * glyph, so the primary button never loses its icon.
- */
+// Reserve the icon space while the host loads its Lucide catalogue.
 const fallback = defineComponent({
   props: { size: { type: Number, default: 16 } },
   setup(props) {
@@ -26,11 +22,13 @@ const fallback = defineComponent({
           "stroke-linejoin": "round",
           "aria-hidden": "true",
         },
-        [
-          h("circle", { cx: 12, cy: 12, r: 10 }),
-          h("path", { d: "m16 12-4-4-4 4" }),
-          h("path", { d: "M12 16V8" }),
-        ],
+        icon.name === "circle-arrow-up"
+          ? [
+              h("circle", { cx: 12, cy: 12, r: 10 }),
+              h("path", { d: "m16 12-4-4-4 4" }),
+              h("path", { d: "M12 16V8" }),
+            ]
+          : [],
       );
   },
 });

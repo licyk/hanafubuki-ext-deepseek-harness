@@ -45,6 +45,7 @@ port = { allocate = true }
 readiness = { captured = true, timeoutSeconds = 180 }
 restart = "on-failure"
 webview = true
+externalBrowserPath = "{launch.url}"
 
 # Unix: `bin/node`, `lib/node_modules`.
 [[discovery]]
