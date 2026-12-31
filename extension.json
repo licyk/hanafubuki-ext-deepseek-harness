@@ -1,0 +1,31 @@
+{
+  "$schema": "./web/node_modules/@hanafubuki/extension-sdk/schemas/extension.schema.json",
+  "id": "io.github.licyk.deepseek-harness",
+  "name": {
+    "en": "DeepSeek Harness",
+    "zh": "DeepSeek Harness"
+  },
+  "version": "0.9.0",
+  "author": "licyk",
+  "license": "MIT",
+  "description": {
+    "en": "Run DeepSeek Harness with a managed or external Node.js, switch stable and preview releases, and control each instance's configuration.",
+    "zh": "使用托管或外部 Node.js 运行 DeepSeek Harness，切换正式版和预览版，管理各实例的配置目录。"
+  },
+  "engines": {
+    "hanafubuki": ">=0.5.0"
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "style": "dist/style.css"
+  },
+  "backend": {
+    "runtime": "python",
+    "entry": "backend/main.py",
+    "requirements": "requirements.txt",
+    "sdWebuiAllInOne": true
+  },
+  "update": {
+    "url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"
+  }
+}

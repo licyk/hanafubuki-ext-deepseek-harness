@@ -2,26 +2,26 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError
+from hanafubuki_sdk import HostClient as Host
 
 from instances.plans import launch_command
 from node.platforms import ReleaseError
 from protocol import choices, install, management
 from protocol.context import TYPE_ID, Context, components
+from protocol.errors import INVALID_PARAMS, REQUEST_FAILED, RpcError
 from shared.remote import Remote
 
 
-class Backend(Handler):
+class Backend:
     def __init__(self) -> None:
         self.remote: Remote | None = None
 
     def context(self, host: Host) -> Context:
         if self.remote is None:
-            self.remote = Remote(Path(os.environ.get("HANAFUBUKI_EXTENSION_DATA") or host.call("storage.path")["path"]))
+            self.remote = Remote(Path(host.data_dir))
         return Context.read(host, self.remote)
 
     def validate_spec(

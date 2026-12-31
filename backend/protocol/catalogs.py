@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from hanafubuki_extension import REQUEST_FAILED, Host, RpcError
+from hanafubuki_sdk import HostClient as Host
 
 from configuration.settings import Settings
 from node.index import Entry, releases
@@ -15,6 +15,7 @@ from node.release import NodeRelease, archive, shasums_url, with_digest
 from node.selector import resolve
 from npm.registry import DEFAULT_REGISTRY, decode
 from npm.releases import Catalog
+from protocol.errors import REQUEST_FAILED, RpcError
 from shared.remote import Remote
 
 

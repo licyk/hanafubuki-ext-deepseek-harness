@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, RpcError
-
 from configuration import home
 from instances import layout, plans, spec
 from node.platforms import Target
@@ -16,6 +14,7 @@ from npm.releases import Catalog
 from npm.semver import parse
 from protocol import choices
 from protocol.context import TYPE_ID, Context, components
+from protocol.errors import INVALID_PARAMS, REQUEST_FAILED, RpcError
 from shared.locale import locale_strings
 
 
@@ -24,10 +23,10 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
     shape = ctx.layout(found["type"], parts)
     program = shape.path(shape.node, parts)
     marker = plans.read_marker(parts.core.path) if not shape.global_prefix else None
-    try:
-        values = ctx.host.instance_configuration(found["id"]).get("values", {})
-    except RpcError:
-        values = {"nodeVersion": marker.node_version if marker else "", "version": marker.version if marker else ""}
+    values = found.get("values") or {
+        "nodeVersion": marker.node_version if marker else "",
+        "version": marker.version if marker else "",
+    }
     root = Path(found["path"])
     package = installed(shape.path(shape.dsh_prefix, parts) / layout.PACKAGE_JSON)
     isolated = not shape.global_prefix and ctx.sources.settings.isolate
@@ -41,6 +40,10 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
     return {
         "instanceId": found["id"],
         "running": bool(found.get("running")),
+        "identity": found.get("identity"),
+        "revision": found.get("revision"),
+        "locale": ctx.locale,
+        "values": values,
         "installed": package.version.text if package else None,
         "engine": package.engine if package else None,
         "preview": bool(package and package.version.preview),
@@ -55,10 +58,12 @@ def status(ctx: Context, found: dict[str, Any]) -> dict[str, Any]:
         "prefix": str(parts.core.path) if shape.global_prefix else None,
         "homePath": str(root / home.DSH_HOME) if isolated else None,
         "agentsPath": str(root / home.AGENTS_HOME) if not shape.global_prefix else None,
-        "canCopyHome": isolated and not found.get("running") and bool(home.copies(root)),
+        "canCopyHome": isolated
+        and found.get("lifecycle") == "ready"
+        and not found.get("running")
+        and bool(home.copies(root)),
         "requested": pin if not pin or parse(pin) else None,
         "legacySelector": bool(pin and not parse(pin)),
-        "locale": ctx.locale,
     }
 
 

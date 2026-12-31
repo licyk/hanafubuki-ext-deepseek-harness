@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from hanafubuki_extension import REQUEST_FAILED, RpcError
-
 from instances import layout, plans, spec
 from node.platforms import ReleaseError, Target
 from node.probe import node_version
@@ -14,6 +12,7 @@ from npm.registry import Release
 from npm.releases import SelectionError
 from npm.semver import parse, satisfies
 from protocol.context import TYPE_ID, Context, components
+from protocol.errors import REQUEST_FAILED, RpcError
 from shared.locale import locale_strings
 
 
@@ -79,6 +78,31 @@ def plan(
     cache = ctx.cache()
     program = shape.path(shape.node, parts)
     marker = plans.read_marker(parts.core.path)
+    # Explicit native management switches carry the installed package and the
+    # selected node policy, while ordinary updates retain the existing runtime.
+    if (
+        kind == "update"
+        and current
+        and not parts.node.external
+        and "nodeVersion" in values
+        and wanted == current.version.text
+        and marker
+        and requested != marker.node_version
+    ):
+        try:
+            release = ctx.sources.runtime(requested, Target.current(ctx.platform), package.engine)
+        except ReleaseError as error:
+            raise RpcError(REQUEST_FAILED, str(error)) from error
+        updated = plans.Marker(current.version.text, requested, release.version)
+        steps = plans.node_steps(None if node_version(program) == release.version else release)
+        return [
+            *steps,
+            {
+                "kind": "write-file",
+                "path": "{component.core}/" + plans.MARKER,
+                "content": plans.literal(updated.text()),
+            },
+        ]
     # A management switch names one change: the other key arrives as it is
     # stored, so only that one target's steps go into the plan.
     if kind == "reinstall" and not recreate and marker is not None:

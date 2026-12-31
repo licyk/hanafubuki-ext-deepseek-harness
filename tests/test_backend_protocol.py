@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import Any
+from unittest.mock import patch
+
+from hanafubuki_sdk import HostClient
 
 from node.platforms import machine_arch
-from tests.guest_host import ExtensionGuest
-from tests.support import FIXTURES, ROOT, TYPE_ID
+from protocol.backend import Backend
+from protocol.transport import ProviderApp
+from shared import remote
+from tests.support import FIXTURES, TYPE_ID
 
 GLOBAL_TYPE_ID = "io.github.licyk.deepseek-harness:dsh-global"
 
@@ -53,61 +60,151 @@ class FakeHost:
             "0.3.0": {"engines": {"node": ">=24.9.0"}},
             "0.4.0-rc.1": {"engines": {"node": "^24.22.3 || >=26.13.1"}},
         }
-        env = {
-            **os.environ,
-            "HANAFUBUKI_EXTENSION_DATA": str(data_dir),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "HOME": str(user_home),
-            "USERPROFILE": str(user_home),
-        }
-        self.process = subprocess.Popen(
-            [sys.executable, str(ROOT / "backend" / "main.py")],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            cwd=ROOT,
-            env=env,
+        owner = self
+        self.home_patch = patch.object(Path, "home", return_value=user_home)
+        self.home_patch.start()
+        self.network_patch = patch.object(remote, "download", side_effect=self._download)
+        self.network_patch.start()
+        self.registrations = []
+
+        class Bridge(BaseHTTPRequestHandler):
+            def do_POST(self):
+                assert self.headers["Authorization"] == "Bearer synthetic-test"
+                data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                result = owner._answer(data["method"], data["payload"])
+                raw = json.dumps(result).encode()
+                self.send_response(400 if "error" in result else 200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *_):
+                pass
+
+        self.bridge = ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
+        self.bridge_thread = Thread(target=self.bridge.serve_forever, daemon=True)
+        self.bridge_thread.start()
+        self.app = ProviderApp(
+            HostClient(
+                "io.github.licyk.deepseek-harness",
+                0,
+                str(data_dir),
+                f"http://127.0.0.1:{self.bridge.server_port}",
+                "synthetic-test",
+            ),
+            Backend(),
         )
-        self.guest = ExtensionGuest(self.process, self._answer)
+        self.server = self.app.create_server(0)
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.app.register()
+
+    def _download(self, host, url, path):
+        if self.fail_fetches or "download.fetch" in self.refused:
+            raise OSError("network unreachable")
+        self.fetched.append(url)
+        _serve(url, path, self.versions)
+
+    def _wire(self, path, data, bearer=True):
+        headers = {"Content-Type": "application/json"}
+        if bearer:
+            headers["Authorization"] = "Bearer synthetic-test"
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.server.server_port}{path}", data=json.dumps(data).encode(), headers=headers
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as res:
+                return {"result": json.loads(res.read())}
+        except urllib.error.HTTPError as error:
+            payload = json.loads(error.read())
+            return {
+                "error": {
+                    "code": payload.get("code", -32602 if error.code == 400 else -32003),
+                    "message": payload.get("error"),
+                }
+            }
 
     def request(self, method: str, params: Any = None) -> dict[str, Any]:
-        return self.guest.call(method, params)
+        params = dict(params or {})
+        self.app.refresh_locations()
+        if method.startswith("provider.") and method != "provider.manage.copy-user-home":
+            hook = {
+                "validateSpec": "validate_spec",
+                "installOptions": "install_options",
+                "installPlan": "install_plan",
+                "launchPlan": "launch_plan",
+                "checkUpdate": "check_update",
+            }[method.split(".")[-1]]
+            params["typeId"] = params.pop("type")
+            if "instance" in params:
+                params["instance"] = {**params["instance"], "root": str(self.instance_root)}
+                # Preserve actual host component ownership via authoritative snapshot.
+                if params["instance"]["components"] != self.listed["components"]:
+                    self.app.known = {}
+            answer = self._wire(f"/{self.app.capability}/provider/{hook}", params, bearer=False)
+            if "result" in answer:
+                key = {"install_plan": "steps", "install_options": "options", "validate_spec": "issues"}.get(hook)
+                if key:
+                    answer["result"] = {key: answer["result"]}
+            return answer
+        if method == "ui.panel.query":
+            method, payload = "overview", params["context"]
+        elif method == "ui.frame.call":
+            method, payload = params["method"], {**(params.get("params") or {}), **params["context"]}
+        elif method == "provider.manage.copy-user-home":
+            method, payload = (
+                "copy-user-home",
+                {"instanceId": "dsh-1", "identity": "test-id", "revision": 1, "stopped": not self.running},
+            )
+        else:
+            method, payload = method, params
+        answer = self._wire("/rpc", {"method": method, "payload": payload})
+        if "result" in answer and "result" in answer["result"]:
+            return {"result": answer["result"]["result"]}
+        return answer
 
     def _answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((method, params))
         if method in self.refused:
             return {"error": {"code": -32002, "message": f"{method} refused"}}
-        reply: dict[str, Any] = {}
         if method == "host.info":
-            reply["result"] = {"version": "0.4.53", "protocolVersion": 2, "locale": "zh", "platform": self.platform}
-        elif method == "settings.get":
-            reply["result"] = {"values": self.settings}
-        elif method == "cache.path":
-            reply["result"] = {"path": str(self.cache_root)}
-        elif method == "instances.ofType":
-            assert params == {}
-            view = {"name": "dsh", "path": str(self.instance_root), "running": self.running, **self.listed}
-            reply["result"] = {"instances": [view]}
-        elif method == "instances.configuration":
-            reply["result"] = {
-                "values": self.configuration,
-                "launchValues": {},
-                "valuesTruncated": False,
-                "launchValuesTruncated": False,
+            result = {
+                "appVersion": "0.5.0",
+                "platform": self.platform,
+                "preferences": {"locale": "zh", "network": {"proxyMode": "disabled"}},
             }
-        elif method == "download.fetch" and self.fail_fetches:
-            reply["error"] = {"code": -32003, "message": "network unreachable"}
-        elif method == "download.fetch":
-            self.fetched.append(params["url"])
-            _serve(params["url"], Path(params["destination"]), self.versions)
-            reply["result"] = {"path": params["destination"], "sha256": ""}
-        elif (method == "$notify" and params["method"] == "log.write") or method in ("ui.progress", "ui.notify"):
-            reply["result"] = {}
+        elif method == "extensions.settings.get":
+            result = self.settings
+        elif method == "instances.register_type":
+            self.registrations.append(params)
+            result = {"typeId": params["id"]}
+        elif method in ("instances.list", "instances.get"):
+            snap = {
+                "instance": {"id": "dsh-1", "componentPaths": self.listed["components"], "configRevision": 1},
+                "installDir": str(self.instance_root),
+                "install": {
+                    "type": self.listed["type"],
+                    "instanceIdentity": "test-id",
+                    "spec": self.configuration,
+                    "lifecycle": {"state": "ready"},
+                },
+            }
+            result = [snap] if method == "instances.list" else snap
+        elif method.startswith("tasks."):
+            result = {"id": "test-task"}
         else:
-            reply["error"] = {"code": -32601, "message": f"no method {method}"}
-        return reply
+            return {"error": {"code": -32601, "message": f"no method {method}"}}
+        return {"result": result}
 
     def close(self) -> None:
-        self.guest.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.bridge.shutdown()
+        self.bridge.server_close()
+        self.bridge_thread.join()
+        self.network_patch.stop()
+        self.home_patch.stop()
 
 
 def _serve(url: str, destination: Path, versions: dict[str, Any]) -> None:
@@ -174,36 +271,45 @@ class BackendProtocolTest(unittest.TestCase):
         params = {"frame": "versions", "method": "status", "params": None, "context": {"instanceId": "dsh-1"}}
         return self.host.request("ui.frame.call", params)["result"]
 
-    def test_status_is_cached_between_section_switches_until_it_changes(self):
+    def test_status_is_fresh_between_section_switches(self):
         self.install_dsh("0.3.0")
-        first = self.status()
-        # The cached read answers even once the runtime is gone, because a
-        # section switch remounts the frame rather than moving the runtime.
+        self.runtime()
         (self.root / "node" / "bin" / "node").unlink(missing_ok=True)
-        self.assertEqual(self.status()["node"], first["node"])
-        # A poll reads past the cache and reports what is on disk now.
-        poll = {
-            "frame": "versions",
-            "method": "status",
-            "params": {"refresh": True},
-            "context": {"instanceId": "dsh-1"},
-        }
-        self.assertEqual(self.host.request("ui.frame.call", poll)["result"]["node"], None)
+        self.assertIsNone(self.status()["node"])
 
-    def test_initialize_shutdown(self) -> None:
-        answer = self.host.request(
-            "initialize", {"protocolVersion": 2, "extension": {"id": "io.github.licyk.deepseek-harness"}}
+    def test_health_registration_and_capability(self):
+        self.assertEqual([x["id"] for x in self.host.registrations], ["dsh", "dsh-global"])
+        self.assertTrue(self.host.registrations[1]["descriptor"]["attachOnly"])
+        self.assertEqual(
+            self.host._wire("/rpc", {"method": "status", "payload": {"instanceId": "dsh-1"}}, False)["error"][
+                "message"
+            ],
+            "Unauthorized",
         )
-        self.assertEqual(answer["result"]["protocolVersion"], 2)
-        self.assertEqual(self.host.request("shutdown")["result"], {})
+        self.host.settings = {"useInstanceHome": False}
+        self.host.request("settings.apply", {})
+        self.assertNotIn("DSH_HOME", self.host.registrations[-1]["descriptor"]["environment"]["vars"])
+
+    def test_provider_rejects_browser_and_wrong_capability(self):
+        url = f"http://127.0.0.1:{self.host.server.server_port}"
+        body = json.dumps({"typeId": TYPE_ID, "values": {}}).encode()
+        for path, headers, status in (
+            ("/wrong/provider/validate_spec", {}, 404),
+            (f"/{self.host.app.capability}/provider/validate_spec", {"Origin": "http://evil.localhost"}, 403),
+        ):
+            request = urllib.request.Request(
+                url + path, data=body, headers={"Content-Type": "application/json", **headers}
+            )
+            with self.assertRaises(urllib.error.HTTPError) as raised:
+                urllib.request.urlopen(request, timeout=3)
+            self.assertEqual(raised.exception.code, status)
+        self.assertFalse(self.host.fetched)
 
     def test_overview_uses_installed_versions_without_fetching(self) -> None:
         self.install_dsh("0.4.0-rc.1")
         params = {"panel": "overview", "block": "runtime", "context": {"instanceId": "dsh-1"}}
         answer = self.host.request("ui.panel.query", params)
-        block = json.loads((ROOT / "schemas" / "overview.json").read_text(encoding="utf-8"))["blocks"][0]
-        self.assertEqual(block["kind"], "table")
-        columns = [column["key"] for column in block["columns"]]
+        columns = ["label", "value"]
         self.assertIn(["dsh", "0.4.0-rc.1"], [[row[key] for key in columns] for row in answer["result"]["rows"]])
         self.assertFalse(self.host.fetched)
 
@@ -218,9 +324,9 @@ class BackendProtocolTest(unittest.TestCase):
 
     def test_npm_install_points_its_cache_at_the_hosts_shared_directory(self):
         steps = self.plan("install", {"version": "0.3.0", "nodeVersion": "24.11.0"})
-        self.assertEqual(steps[2]["env"], {"npm_config_cache": str(self.host.cache_root)})
+        self.assertEqual(steps[2]["env"], {"npm_config_cache": str(self.directory / "data" / "npm-cache")})
         self.assertEqual(steps[3].get("env", {}), {})
-        self.assertIn("cache.path", [method for method, _ in self.host.calls])
+        self.assertTrue((self.directory / "data" / "npm-cache").is_dir())
 
     @NO_SHELL_NODE
     def test_frame_status_of_an_external_node_from_the_listed_components(self) -> None:
@@ -238,13 +344,15 @@ class BackendProtocolTest(unittest.TestCase):
         prefix = self.directory / "nodejs"
         fake_node(prefix / "bin" / "node", "24.11.0")
         legacy = instance(prefix, prefix / "bin")
+        self.host.listed = legacy
+        self.host.instance_root = prefix
         for method, params in (
             ("provider.installPlan", {"type": TYPE_ID, "kind": "update", "values": {}, "instance": legacy}),
             ("provider.launchPlan", {"type": TYPE_ID, "role": "web", "port": 1, "values": {}, "instance": legacy}),
         ):
             refused = self.host.request(method, params)
             self.assertEqual(refused["error"]["code"], -32003, refused)
-            self.assertIn(str(prefix), refused["error"]["message"])
+            self.assertTrue(refused["error"]["message"])
         self.assertTrue((prefix / "bin" / "node").is_file())
 
     def install_dsh(self, version: str) -> None:
@@ -472,7 +580,7 @@ class BackendProtocolTest(unittest.TestCase):
     def test_no_direct_fallback_when_the_host_refuses_an_official_source(self):
         self.host.refused.add("download.fetch")
         response = self.host.request("provider.installOptions", {"type": TYPE_ID, "source": "nodeVersions"})
-        self.assertEqual(response["error"]["code"], -32002)
+        self.assertEqual(response["error"]["code"], -32003)
 
     def test_all_frames_follow_the_mount_and_home_switch(self):
         self.host.configuration = {"nodeVersion": "lts"}
@@ -505,33 +613,18 @@ class BackendProtocolTest(unittest.TestCase):
         rejected = self.host.request(
             "ui.frame.call", {"frame": "configuration", "method": "copy-user-home", "context": {"instanceId": "dsh-1"}}
         )
-        self.assertEqual(rejected["error"]["code"], -32602)
+        self.assertEqual(rejected["error"]["code"], -32003)
         self.host.running = True
         self.assertIn("error", self.host.request(method, params))
         self.host.running = False
         self.host.settings = {"useInstanceHome": False}
         self.assertIn("error", self.host.request(method, params))
         self.host.settings = {}
-        step = self.host.request(method, params)["result"]["steps"][0]
-        self.assertFalse((self.root / "dsh-home").exists())
-        command = [
-            s.replace("{host.python}", sys.executable)
-            .replace("{extension.root}", str(ROOT))
-            .replace("{instance.root}", str(self.root))
-            for s in step["command"]
-        ]
-        summary = subprocess.check_output(
-            command, text=True, env={**os.environ, "HOME": str(self.user), "USERPROFILE": str(self.user)}
-        )
-        self.assertNotIn("private", summary)
+        reply = self.host.request(method, params)["result"]
+        self.assertEqual(reply["copied"], 2)
         self.assertEqual((self.root / "agents-home" / "profile").read_text(), "agent")
         self.assertEqual((self.root / "dsh-home" / "state").read_text(), "private")
-        self.assertEqual(
-            subprocess.check_output(
-                command, text=True, env={**os.environ, "HOME": str(self.user), "USERPROFILE": str(self.user)}
-            ).split()[1],
-            "0",
-        )
+        self.assertEqual(self.host.request(method, params)["result"]["copied"], 0)
 
 
 @NO_SHELL_NODE

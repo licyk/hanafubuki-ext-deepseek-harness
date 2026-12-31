@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, RpcError
-
 from node.index import Entry
 from node.platforms import Target
 from node.selector import unavailable
 from npm.registry import Release
 from npm.semver import parse, satisfies
 from protocol.context import TYPE_ID, Context
+from protocol.errors import INVALID_PARAMS, RpcError
 
 
 def packages(ctx: Context, items: list[Release], node: str | None) -> list[dict[str, Any]]:

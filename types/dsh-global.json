@@ -1,0 +1,119 @@
+{
+  "name": "dsh-global",
+  "defaultName": "DeepSeek Harness (global npm install)",
+  "provider": "backend",
+  "attachOnly": true,
+  "displayName": {
+    "en": "DeepSeek Harness (global npm install)",
+    "zh": "DeepSeek Harness（全局 npm 安装）"
+  },
+  "description": {
+    "en": "A dsh you installed with npm install --global in a Node.js of yours, attached by discovery: it keeps your Node.js, npm configuration and ~/.dsh, and updates with that Node's npm.",
+    "zh": "你在自己的 Node.js 中用 npm install --global 安装的 dsh，由发现功能接入：保留你的 Node.js、npm 配置与 ~/.dsh，并用该 Node.js 的 npm 更新。"
+  },
+  "preview": "images/preview.png",
+  "components": [
+    {
+      "name": "core",
+      "label": {
+        "en": "Node.js prefix",
+        "zh": "Node.js 前缀"
+      },
+      "external": "allowed"
+    },
+    {
+      "name": "node",
+      "label": {
+        "en": "Node.js",
+        "zh": "Node.js"
+      },
+      "external": "allowed"
+    }
+  ],
+  "runtime": {
+    "kind": "none"
+  },
+  "environment": {
+    "path": [
+      "{component.core}/bin",
+      "{component.core}"
+    ]
+  },
+  "install": {
+    "parameters": [
+      {
+        "name": "version",
+        "kind": "select",
+        "optionsSource": "dshVersions",
+        "clearOnUpdate": true,
+        "label": {
+          "en": "dsh version",
+          "zh": "dsh 版本"
+        },
+        "help": {
+          "en": "Leave empty for the latest stable release. If none exists, manually choose a preview.",
+          "zh": "留空仅安装最新正式版。暂无正式版时请手动选择预览版。"
+        },
+        "default": ""
+      }
+    ]
+  },
+  "management": {
+    "operations": [
+      "update",
+      "terminal"
+    ]
+  },
+  "servers": [
+    {
+      "role": "web",
+      "port": {
+        "allocate": true
+      },
+      "readiness": {
+        "captured": true,
+        "timeoutSeconds": 180
+      },
+      "restart": "on-failure",
+      "webview": true,
+      "externalBrowserPath": "{launch.url}"
+    }
+  ],
+  "discovery": [
+    {
+      "markers": [
+        "bin/node",
+        "lib/node_modules/@deepseek-ai/dsh/package.json"
+      ],
+      "components": {
+        "core": ".",
+        "node": "bin"
+      },
+      "external": [
+        "core",
+        "node"
+      ],
+      "values": {
+        "version": ""
+      }
+    },
+    {
+      "markers": [
+        "node.exe",
+        "node_modules/@deepseek-ai/dsh/package.json",
+        "node_modules/npm/package.json"
+      ],
+      "components": {
+        "core": ".",
+        "node": "node_modules/npm"
+      },
+      "external": [
+        "core",
+        "node"
+      ],
+      "values": {
+        "version": ""
+      }
+    }
+  ]
+}

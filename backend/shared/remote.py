@@ -1,4 +1,4 @@
-"""Small source-specific caches. Only a user-selected, unlisted mirror uses system networking."""
+"""Source-specific caches with direct HTTP respecting host proxy preferences."""
 
 from __future__ import annotations
 
@@ -6,20 +6,47 @@ import hashlib
 import json
 import threading
 import time
-import tomllib
 import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
-from hanafubuki_extension import REQUEST_FAILED, RpcError
+from protocol.errors import REQUEST_FAILED, RpcError
 
-with (Path(__file__).resolve().parents[2] / "hanafubuki-extension.toml").open("rb") as manifest:
-    HOST_NETWORK = frozenset(tomllib.load(manifest)["permissions"]["network"])
+MAX_BYTES = 32 * 1024 * 1024
 
 
 class HostCalls(Protocol):
     def call(self, method: str, params: Any = None) -> Any: ...
+    def host_info(self) -> dict: ...
+
+
+def download(host: HostCalls, url: str, path: Path) -> None:
+    mode = host.host_info().get("preferences", {}).get("network", {}).get("proxyMode", "system")
+    if mode == "disabled":
+        proxy = urllib.request.ProxyHandler({})
+    elif mode == "manual":
+        settings = host.call("host.settings.get")
+        address = settings.get("proxyAddress") or settings.get("proxy_address")
+        if not address:
+            raise OSError("Manual proxy is unavailable")
+        if "://" not in address:
+            address = "http://" + address
+        if urlsplit(address).scheme not in {"http", "https"}:
+            raise OSError("Unsupported manual proxy")
+        proxy = urllib.request.ProxyHandler({"http": address, "https": address})
+    else:
+        proxy = urllib.request.ProxyHandler()
+    opener = urllib.request.build_opener(proxy)
+    try:
+        with opener.open(url, timeout=30) as response:
+            data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise OSError("Catalogue response too large")
+        path.write_bytes(data)
+    except (OSError, ValueError) as error:
+        # Never echo the user's proxy URL or its credentials.
+        raise OSError("Catalogue download failed") from error
 
 
 class Remote:
@@ -54,11 +81,7 @@ class Remote:
             partial = path.with_suffix(".part")
             try:
                 self.cache.mkdir(parents=True, exist_ok=True)
-                if custom and urlsplit(url).hostname not in HOST_NETWORK:
-                    with urllib.request.urlopen(url, timeout=15) as response:
-                        partial.write_bytes(response.read())
-                else:
-                    host.call("download.fetch", {"url": url, "destination": str(partial)})
+                download(host, url, partial)
                 value = decode(partial)
                 partial.replace(path)
                 return value
@@ -70,6 +93,6 @@ class Remote:
                         pass
                 if isinstance(error, RpcError):
                     raise
-                raise RpcError(REQUEST_FAILED, f"Cannot load {source}: {error}") from error
+                raise RpcError(REQUEST_FAILED, f"Cannot load {source}") from error
             finally:
                 partial.unlink(missing_ok=True)

@@ -1,8 +1,9 @@
-"""DeepSeek Harness Kardia process entry point."""
+"""DeepSeek Harness v2 entry point."""
 
-from hanafubuki_extension import run_guest
+from hanafubuki_sdk import HostClient
 
 from protocol.backend import Backend
+from protocol.transport import ProviderApp
 
 if __name__ == "__main__":
-    run_guest(Backend())
+    ProviderApp(HostClient.from_env(), Backend()).run()

@@ -1,0 +1,148 @@
+{
+  "name": "dsh",
+  "defaultName": "DeepSeek Harness",
+  "provider": "backend",
+  "displayName": {
+    "en": "DeepSeek Harness",
+    "zh": "DeepSeek Harness"
+  },
+  "description": {
+    "en": "DeepSeek's agent harness (dsh) and its web UI, installed with npm on a Node.js of its own (or one of yours), with its own npm configuration and dsh home.",
+    "zh": "DeepSeek 的智能体框架（dsh）及其网页界面，用 npm 安装在独立的 Node.js（或你自己的 Node.js）上，使用独立的 npm 配置和 dsh 主目录。"
+  },
+  "preview": "images/preview.png",
+  "components": [
+    {
+      "name": "core",
+      "label": {
+        "en": "DeepSeek Harness",
+        "zh": "DeepSeek Harness"
+      }
+    },
+    {
+      "name": "node",
+      "label": {
+        "en": "Node.js",
+        "zh": "Node.js"
+      },
+      "external": "allowed",
+      "executable": {
+        "unix": "bin/node",
+        "windows": "node.exe"
+      },
+      "rebuildable": true
+    }
+  ],
+  "runtime": {
+    "kind": "none"
+  },
+  "environment": {
+    "unset": [
+      "npm_config_*",
+      "NPM_CONFIG_*",
+      "NODE_OPTIONS",
+      "NODE_PATH"
+    ],
+    "path": [
+      "{component.core}/node_modules/.bin",
+      "{component.core}/bin",
+      "{component.core}",
+      "{component.node}",
+      "{component.node}/bin"
+    ],
+    "vars": {
+      "npm_config_userconfig": "{component.core}/.npmrc",
+      "npm_config_globalconfig": "{component.node}/etc/npmrc",
+      "npm_config_prefix": "{component.core}",
+      "npm_config_cache": "{instance.root}/.npm-cache",
+      "npm_config_update_notifier": "false",
+      "DSH_HOME": "{instance.root}/dsh-home",
+      "DSH_AGENTS_HOME": "{instance.root}/agents-home"
+    }
+  },
+  "install": {
+    "parameters": [
+      {
+        "name": "version",
+        "kind": "select",
+        "optionsSource": "dshVersions",
+        "label": {
+          "en": "dsh version",
+          "zh": "dsh 版本"
+        },
+        "help": {
+          "en": "Leave empty for the latest stable release. If none exists, manually choose a preview.",
+          "zh": "留空仅安装最新正式版。暂无正式版时请手动选择预览版。"
+        },
+        "default": ""
+      },
+      {
+        "name": "nodeVersion",
+        "kind": "select",
+        "optionsSource": "nodeVersions",
+        "options": [
+          {
+            "value": "",
+            "label": {
+              "en": "Default (LTS)",
+              "zh": "默认（LTS）"
+            }
+          },
+          {
+            "value": "lts",
+            "label": {
+              "en": "lts",
+              "zh": "lts"
+            }
+          },
+          {
+            "value": "latest",
+            "label": {
+              "en": "latest",
+              "zh": "latest"
+            }
+          }
+        ],
+        "label": {
+          "en": "Node.js version",
+          "zh": "Node.js 版本"
+        },
+        "help": {
+          "en": "Default and lts choose the newest compatible LTS. latest may include a preview. The list loads automatically.",
+          "zh": "默认和 lts 选择兼容的最新长期支持版。latest 可能包含预览版。完整列表会自动加载。"
+        },
+        "default": ""
+      }
+    ]
+  },
+  "management": {
+    "operations": [
+      "update",
+      "terminal",
+      "update-check"
+    ]
+  },
+  "servers": [
+    {
+      "role": "web",
+      "port": {
+        "allocate": true
+      },
+      "readiness": {
+        "captured": true,
+        "timeoutSeconds": 180
+      },
+      "restart": "on-failure",
+      "webview": true,
+      "externalBrowserPath": "{launch.url}"
+    }
+  ],
+  "discovery": [
+    {
+      "markers": [
+        "core/node_modules/@deepseek-ai/dsh/package.json",
+        "node"
+      ]
+    }
+  ]
+}

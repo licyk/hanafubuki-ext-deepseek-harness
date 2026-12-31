@@ -5,10 +5,9 @@ from functools import cached_property
 from typing import Any
 from urllib.parse import urlsplit
 
-from hanafubuki_extension import INVALID_PARAMS, RpcError
-
 from node.platforms import DEFAULT_MIRROR
 from npm.registry import DEFAULT_REGISTRY
+from protocol.errors import INVALID_PARAMS, RpcError
 
 
 def origin(value: object, default: str) -> str:
