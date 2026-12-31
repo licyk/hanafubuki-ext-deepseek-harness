@@ -5,10 +5,10 @@ Usage: python scripts/package.py [--out DIR]
 Writes ``<out>/io.github.licyk.deepseek-harness-<version>.zip`` (``dist/``
 by default), the files at the archive's root, as Hanafubuki installs it from
 Settings > Extensions, and ``<out>/latest.json`` beside it: the update source
-the manifest's ``[update] url`` names, one entry for every system, whose
+the manifest's ``update.url`` names, one entry for every system, whose
 ``download_url`` is the archive as the release ``v<version>`` publishes it.
-Build the management frames first (``bun run build`` in ``web/``): the archive holds
-all three pages under ``ui/``.
+Build the native frontend first (``bun run build`` in ``web/``): the archive holds
+one shared-runtime entry module and stylesheet under ``dist/``.
 """
 
 from __future__ import annotations
