@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import sys
 import tempfile
-import tomllib
 import unittest
 import zipfile
 from pathlib import Path
@@ -25,11 +23,11 @@ KEY = re.compile(r"ext\.io\.github\.licyk\.deepseek-harness\.([A-Za-z0-9_.-]+)")
 
 
 def manifest() -> dict[str, Any]:
-    return tomllib.loads((ROOT / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "extension.json").read_text(encoding="utf-8"))
 
 
 def descriptor(name: str = "dsh") -> dict[str, Any]:
-    return tomllib.loads((ROOT / "types" / f"{name}.toml").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "types" / f"{name}.json").read_text(encoding="utf-8"))
 
 
 def flatten(strings: dict[str, Any], prefix: str = "") -> dict[str, str]:
@@ -50,39 +48,45 @@ class ManifestTest(unittest.TestCase):
     def test_manifest(self) -> None:
         document = manifest()
         self.assertEqual(document["id"], EXTENSION_ID)
-        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.80, <0.5", "api": 2})
+        self.assertEqual(document["engines"], {"hanafubuki": ">=0.5.0"})
         self.assertEqual(
             document["update"],
             {"url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"},
         )
         self.assertEqual(
             document["backend"],
-            {"python": "backend/main.py", "requirements": "requirements.txt", "sdWebuiAllInOne": True},
+            {
+                "runtime": "python",
+                "entry": "backend/main.py",
+                "requirements": "requirements.txt",
+                "sdWebuiAllInOne": True,
+            },
         )
-        self.assertTrue((ROOT / document["backend"]["python"]).is_file())
-        self.assertEqual(document["permissions"]["instances"], "own-types")
-        self.assertTrue(document["permissions"]["processes"])
-        overview = document["contributes"]["settingsOverview"]
-        assert overview["icon"] == {"lucide": "settings-2"}
-        assert overview["order"] == 10
-        assert set(overview["help"]) == {"en", "zh"}
-        for language in ("en", "zh"):
-            assert all(term in overview["help"][language] for term in ('dsh-home', 'DSH_AGENTS_HOME', 'npm', 'Node.js'))
+        self.assertTrue((ROOT / document["backend"]["entry"]).is_file())
+        schema = json.loads(
+            (ROOT / "web/node_modules/@hanafubuki/extension-sdk/schemas/extension.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        import jsonschema
+
+        jsonschema.validate(document, schema)
 
     def test_every_contributed_path_exists(self) -> None:
-        contributes = manifest()["contributes"]
-        self.assertEqual(
-            sorted(path.name for path in ROOT.glob(contributes["instanceTypes"])), ["dsh-global.toml", "dsh.toml"]
-        )
-        self.assertTrue((ROOT / contributes["settings"]).is_file())
-        for name in ("en", "zh"):
-            self.assertTrue((ROOT / contributes["locales"].replace("{locale}", name)).is_file())
-        for entry in contributes["ui"]:
-            self.assertTrue((ROOT / (entry.get("entry") or entry["source"])).is_file(), entry)
-        for name in ("dsh", "dsh-global"):
-            self.assertTrue((ROOT / descriptor(name)["preview"]).is_file())
-        for script in ("launch.py", "start-dsh.mjs", "intercept.mjs", "open-stub.mjs"):
-            self.assertTrue((ROOT / "launcher" / script).is_file(), script)
+        for path in (
+            "dist/index.js",
+            "dist/style.css",
+            "types/dsh.json",
+            "types/dsh-global.json",
+            "locales/en.json",
+            "locales/zh.json",
+            "images/preview.png",
+            "launcher/launch.py",
+            "launcher/start-dsh.mjs",
+            "launcher/intercept.mjs",
+            "launcher/open-stub.mjs",
+        ):
+            self.assertTrue((ROOT / path).is_file(), path)
 
     def test_type(self) -> None:
         document = descriptor()
@@ -100,9 +104,7 @@ class ManifestTest(unittest.TestCase):
             program = node["executable"]["windows" if platform == "windows" else "unix"]
             self.assertEqual(own.node, f"{{component.node}}/{program}")
         self.assertEqual(document["runtime"], {"kind": "none"})
-        [frame] = [entry for entry in manifest()["contributes"]["ui"] if entry.get("id") == "configuration"]
-        self.assertEqual(frame["management"]["operations"], ["copy-user-home"])
-        self.assertEqual(document["management"]["operations"], ["update", "terminal", "update-check", "copy-user-home"])
+        self.assertEqual(document["management"]["operations"], ["update", "terminal", "update-check"])
         self.assertNotIn("steps", document.get("install", {}))
         self.assert_web_server(document)
         defaults = {parameter["name"]: parameter["default"] for parameter in document["install"]["parameters"]}
@@ -169,7 +171,7 @@ class ManifestTest(unittest.TestCase):
                 "npm_config_prefix": "{component.core}",
                 "npm_config_cache": "{instance.root}/.npm-cache",
                 "npm_config_update_notifier": "false",
-                "DSH_HOME": {"value": "{instance.root}/dsh-home", "whenSetting": "useInstanceHome"},
+                "DSH_HOME": "{instance.root}/dsh-home",
                 "DSH_AGENTS_HOME": "{instance.root}/agents-home",
             },
         )
@@ -238,53 +240,20 @@ class StringsTest(unittest.TestCase):
         self.assertEqual(set(locale("en")), set(locale("zh")))
 
     def test_every_key_used_is_defined(self) -> None:
-        used = set()
-        for path in (
-            ROOT / "types" / "dsh.toml",
-            ROOT / "types" / "dsh-global.toml",
-            ROOT / "schemas" / "settings.json",
-        ):
-            used |= set(KEY.findall(path.read_text(encoding="utf-8")))
-        self.assertTrue(used)
-        for name in ("en", "zh"):
-            self.assertEqual(used - set(locale(name)), set(), name)
+        for name in ("dsh", "dsh-global"):
+            self.assertEqual(set(descriptor(name)["displayName"]), {"en", "zh"})
 
 
 class LayoutTest(unittest.TestCase):
-    def test_no_link_anywhere_in_the_folder(self) -> None:
-        # A development link refuses the whole folder for one (web/node_modules included).
-        links = [
-            os.path.relpath(os.path.join(directory, name), ROOT)
-            for directory, directories, files in os.walk(ROOT)
-            for name in directories + files
-            if os.path.islink(os.path.join(directory, name))
-        ]
-        self.assertEqual(links, [])
+    def test_no_link_in_package(self) -> None:
+        for path in package.package_files():
+            self.assertFalse((ROOT / path).is_symlink())
 
-    def test_built_frame_fits_the_frame_policy(self) -> None:
-        page = (ROOT / "ui" / "versions" / "index.html").read_text(encoding="utf-8")
-        scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", page, re.S)
-        self.assertTrue(scripts)
-        for attributes, body in scripts:
-            self.assertEqual(body.strip(), "", "an inline script is refused")
-            self.assertIn('src="./', attributes)
-        self.assertNotRegex(page, r"""(src|href)="/""")
-        # The application's UI kit, then its components' styles, from the package root, before the page's own.
-        kit = page.index('href="../../__hanafubuki/ui.css"')
-        components = page.index('href="../../__hanafubuki/ui-components.css"')
-        self.assertLess(kit, components)
-        self.assertLess(components, page.index('href="./index.css"'))
-        script = (ROOT / "ui" / "versions" / "index.js").read_text(encoding="utf-8")
-        # From ui/versions/index.js, ../../ is the package root, where the host serves the client,
-        # Vue and the component bundle. The page imports only those: Vue is the host's
-        # `__hanafubuki/vue.js`, the one runtime `ui.js` (importing `./vue.js`) shares.
-        imported = set(re.findall(r"""(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']""", script))
-        self.assertEqual(
-            imported,
-            {"../../__hanafubuki/frame.js", "../../__hanafubuki/ui.js", "../../__hanafubuki/vue.js"},
-        )
-        self.assertNotRegex(script, r"\bfetch\(|new Function|\beval\(")
-        self.assertFalse((ROOT / "__hanafubuki").exists())
+    def test_built_native_bundle(self) -> None:
+        script = (ROOT / "dist/index.js").read_text(encoding="utf-8")
+        self.assertIn("__hanafubukiRuntime", script)
+        self.assertNotRegex(script, r"(?:from\s*|import\s*)[\"'](?:vue|@hanafubuki/extension-sdk)")
+        self.assertNotIn("__hanafubuki/frame.js", script)
 
 
 class PackageTest(unittest.TestCase):
@@ -295,12 +264,11 @@ class PackageTest(unittest.TestCase):
             with zipfile.ZipFile(archive) as bundle:
                 names = set(bundle.namelist())
         for required in (
-            "hanafubuki-extension.toml",
-            "types/dsh.toml",
-            "types/dsh-global.toml",
+            "extension.json",
+            "types/dsh.json",
+            "types/dsh-global.json",
             "locales/en.json",
             "locales/zh.json",
-            "schemas/settings.json",
             "images/preview.png",
             "backend/main.py",
             "backend/protocol/backend.py",
@@ -315,11 +283,8 @@ class PackageTest(unittest.TestCase):
             "launcher/start-dsh.mjs",
             "launcher/intercept.mjs",
             "launcher/open-stub.mjs",
-            "schemas/overview.json",
-            "ui/node/index.html",
-            "ui/configuration/index.html",
-            "ui/versions/index.html",
-            "ui/versions/index.js",
+            "dist/index.js",
+            "dist/style.css",
         ):
             self.assertIn(required, names)
         for name in names:

@@ -1,13 +1,9 @@
 import { reactive, shallowRef } from "vue";
-import type * as Frame from "@hanafubuki/extension-sdk/frame";
+import type { Client } from "./client";
 import type { PageId } from "../app/pages";
 import type { Status, Catalog } from "./contracts";
 import { translate, message, type Key } from "./text";
 
-type Client = Pick<
-  typeof Frame,
-  "call" | "read" | "updateInstance" | "openSettings"
->;
 const extension = "extension:io.github.licyk.deepseek-harness";
 
 export function manager(id: PageId, client: Client) {

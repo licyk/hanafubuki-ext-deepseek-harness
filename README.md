@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.80, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
+在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.5.0`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
 
 ### 选择版本
 
@@ -37,7 +37,7 @@
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.80, <0.5`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.5.0`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` selects the latest release, including previews by default. Turn off preview tracking in extension settings to follow stable releases only. Automatic updates never downgrade a newer installation. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
@@ -71,31 +71,24 @@ The Python package analyzer uses different ordering. The following are regressio
 
 The Node.js selector follows the [fnm](https://github.com/Schniz/fnm) index approach. It matches the OS, CPU, libc, npm and selected package range before pinning an archive and SHA-256. The installed marker `core/hanafubuki-install.txt` records the request and verified versions. The page probes the runtime independently. Set the npm registry or Node mirror under extension settings, using only trusted HTTP(S) base URLs. A custom mirror outside the host's allowed network list is fetched directly by the backend. Refresh to bypass the catalog cache.
 
-## Development
+## Development (extension system v2)
 
-`backend/protocol/` adapts API 2 to `instances/`, `configuration/`, `npm/` and `node/`. `web/src/app/` owns frame events, `shared/` the state and version list, and `features/` the three sections. The host serves Vue, frame components, motion and tokens. The generated `ui/` directory is ignored by Git. Build all pages before linking a checkout, running the package tests or creating a release. The overview schema lives in `schemas/overview.json`. Use Python 3.11+, Node.js, npm and Bun. For launcher tests, place [sd-webui-all-in-one](https://github.com/licyk/sd-webui-all-in-one) beside this checkout or set `SD_WEBUI_ALL_IN_ONE_PATH`.
+The native Vue ESM uses the host's actual shared Vue and UI runtime, registers both instance types using the Python v2 Host Bridge, and contributes overview, Versions, Node.js, Configuration and Settings. The provider HTTP contract has a per-process loopback capability (the released host sends no bearer to provider hooks); native RPC separately requires the Host Bridge bearer and checks the actual extension loopback URL. Catalogues use direct HTTP honoring host proxy mode. The managed npm cache is shared across DSH instances under this extension's private data, not the removed host `cache.path`. `DSH_HOME` is compiled into the registered owned descriptor when isolation is enabled; changing preferences re-registers the descriptor without migrating files. The attached global prefix keeps the user's npm configuration and DSH home.
+
+The released host 0.5.0 does not expose a custom operation HTTP hook or an exclusive host maintenance lease. Configuration import therefore uses an explicit confirmation, a fresh native launch-state check, recorded instance identity and revision validation, and a task-center operation that copies **only missing** files into the verified owned instance. It cannot provide the older atomic exclusive lock; do not start an instance during import. It never imports into an attached global prefix. No credentials or file contents are logged.
+
+Install **only** the official SDK 0.5.0 for release builds. The official npm package may be unavailable until the host publisher completes its failed provenance job; local development can use the identical host-produced tarball without changing `package.json` or committing a local path. Regenerate the dependency lock against the official version on publication before running CI.
 
 ```sh
-python -m pip install -r requirements.txt 'pykardia[host]==0.7.0' pytest ruff ty
-(cd web && npm ci --no-bin-links && bun run typecheck && bun run test && bun run build)
-python -m ruff check .
+python -m pip install -r requirements.txt pytest ruff jsonschema
+npm ci --no-bin-links --prefix web
+bun run --cwd web test
+bun run --cwd web build
+bun run --cwd web test:bundle
 python -m pytest -q
-HFX_NETWORK_TESTS=1 python -m pytest tests/test_network.py
-python -m ty check --extra-search-path . --extra-search-path ../sd-webui-all-in-one --extra-search-path ../sd-webui-all-in-one/sd_webui_all_in_one/patcher .
-python scripts/package.py
+ruff check .
+python scripts/package.py --out release
+python scripts/release.py verify --directory release --tag v0.9.0
 ```
 
-Use an environment outside the checkout and `--no-bin-links` because a development link cannot contain symlinks. CI tests the launcher with the AIO source at commit `1ccc0b2fca460a5d6a9f1eded9daaa756806a0c6`, matching the Hanafubuki 0.4.77 host. The public `latest.json` update URL remains unchanged.
-
-## Release / 自动发布
-
-Update `version` in `hanafubuki-extension.toml`, commit, then push a matching stable version tag. For example, when the manifest version is `0.8.2`:
-
-```sh
-git tag -a v0.8.2 -m "Release 0.8.2"
-git push origin v0.8.2
-```
-
-The Release extension workflow runs the reusable Check extension workflow against the tagged commit, builds and checks the package on GitHub Actions, verifies the ZIP and `latest.json`, and publishes those exact CI artifacts. A tag must match the manifest; older or duplicate releases are rejected. Normal branch pushes and pull requests only test; manually dispatching Release extension is a build-and-verify dry run, never a release.
-
-修改 `hanafubuki-extension.toml` 中的 `version` 并提交，再推送对应 `vX.Y.Z` Git 标签，即可自动构建、检查并发布。发布使用 CI 构建的 ZIP 及标准 `latest.json`，不会重新发布旧版本，也没有发布后的额外检查。手动运行只验证构建，不发布。
+Launcher integration tests use a checkout of `sd-webui-all-in-one` at `1ccc0b2fca460a5d6a9f1eded9daaa756806a0c6` (`SD_WEBUI_ALL_IN_ONE_PATH`). Mocked tests do not install or launch real dsh, read actual user configuration, or download Node/model weights. `HFX_NETWORK_TESTS=1` opts into public catalogue read tests. Tag-triggered release checks all three platforms and publishes the tested Linux build with the usual `latest.json`.

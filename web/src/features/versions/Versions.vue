@@ -7,7 +7,7 @@ import {
   UpdateHint,
   VersionEntryList,
   type VersionListEntry,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import type { Page } from "../../shared/manager";
 import Icon from "../../shared/Icon.vue";
 
@@ -128,7 +128,7 @@ function updateLatest() {
           :busy="page.busy || page.loading || !!page.error"
           fill
           :empty-text="page.t('noVersions')"
-          @activate="(id) => page.change(id)"
+          @activate="(id: string) => page.change(id)"
         />
       </section>
     </div>

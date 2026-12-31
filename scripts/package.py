@@ -17,24 +17,23 @@ import argparse
 import hashlib
 import json
 import sys
-import tomllib
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # What the package is; everything else (web/, tests/, scripts/, caches) stays out.
 INCLUDED = [
-    "hanafubuki-extension.toml",
+    "extension.json",
     "README.md",
     "LICENSE",
     "requirements.txt",
     "types",
     "locales",
-    "schemas",
     "images",
     "backend",
     "launcher",
-    "ui",
+    "dist/index.js",
+    "dist/style.css",
 ]
 SKIPPED_PARTS = {"__pycache__", ".ruff_cache", ".pytest_cache", "node_modules"}
 # The newest release's asset, as the manifest's `[update] url` names it.
@@ -56,11 +55,10 @@ def package_files(root: Path = ROOT) -> list[Path]:
 
 def build(out: Path, root: Path = ROOT) -> Path:
     """Writes the archive and its ``latest.json`` into ``out`` and returns the archive's path."""
-    manifest = tomllib.loads((root / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
-    for entry in manifest["contributes"]["ui"]:
-        source = entry.get("entry") or entry["source"]
+    manifest = json.loads((root / "extension.json").read_text(encoding="utf-8"))
+    for source in manifest["frontend"].values():
         if not (root / source).is_file():
-            raise FileNotFoundError(f"{source} is missing. Build the management pages before packaging.")
+            raise FileNotFoundError(f"{source} is missing. Build the v2 native ESM before packaging.")
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"{manifest['id']}-{manifest['version']}.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:

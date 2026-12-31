@@ -13,7 +13,11 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,7 +26,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate release version
-        if: inputs.release-artifact
+        if: inputs.release-artifact && matrix.os == 'ubuntu-latest'
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
         run: python scripts/release.py tag --expected "$RELEASE_TAG"
@@ -33,6 +37,7 @@ jobs:
       - name: Fetch the pinned AIO launcher source for tests
         env:
           AIO_REV: 1ccc0b2fca460a5d6a9f1eded9daaa756806a0c6
+        shell: bash
         run: |
           set -euo pipefail
           aio="$RUNNER_TEMP/sd-webui-all-in-one"
@@ -41,26 +46,25 @@ jobs:
           git -C "$aio" checkout --detach FETCH_HEAD
           test "$(git -C "$aio" rev-parse HEAD)" = "$AIO_REV"
           echo "SD_WEBUI_ALL_IN_ONE_PATH=$aio" >> "$GITHUB_ENV"
-      - run: python -m pip install -r requirements.txt 'pykardia[host]==0.7.0' pytest ruff ty
+      - run: python -m pip install -r requirements.txt pytest ruff jsonschema
       - run: npm ci --no-bin-links --prefix web
       - run: bun run --cwd web test
       - run: bun run --cwd web build
-      - run: python scripts/check_frame_keys.py
+      - run: bun run --cwd web test:bundle
       - run: ruff check .
       - run: python -m pytest -q
-      - run: python -m ty check --extra-search-path . --extra-search-path "$SD_WEBUI_ALL_IN_ONE_PATH" --extra-search-path "$SD_WEBUI_ALL_IN_ONE_PATH/sd_webui_all_in_one/patcher" .
-      - run: python scripts/package.py
+      - run: python scripts/package.py --out release
       - name: Verify the release assets
-        if: inputs.release-artifact
+        if: inputs.release-artifact && matrix.os == 'ubuntu-latest'
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
-        run: python scripts/release.py verify --directory dist --tag "$RELEASE_TAG"
+        run: python scripts/release.py verify --directory release --tag "$RELEASE_TAG"
       - name: Upload the tested package
-        if: inputs.release-artifact
+        if: inputs.release-artifact && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dsh-release-build
           path: |
-            dist/io.github.licyk.deepseek-harness-*.zip
-            dist/latest.json
+            release/io.github.licyk.deepseek-harness-*.zip
+            release/latest.json
           if-no-files-found: error

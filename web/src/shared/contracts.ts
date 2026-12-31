@@ -1,5 +1,9 @@
 export interface Status {
   instanceId: string;
+  identity: string;
+  revision: number;
+  values: Record<string, unknown>;
+  locale: string;
   running: boolean;
   installed: string | null;
   engine: string | null;

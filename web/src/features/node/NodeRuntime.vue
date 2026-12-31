@@ -7,7 +7,7 @@ import {
   VersionEntryList,
   useDeferredPresence,
   type VersionListEntry,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
 import Icon from "../../shared/Icon.vue";
@@ -156,7 +156,7 @@ const contentReady = computed(() => !!(props.page.status && props.page.catalog))
           :busy="page.busy || page.loading || !!page.error"
           fill
           :empty-text="page.t('noVersions')"
-          @activate="(id) => page.change(id)"
+          @activate="(id: string) => page.change(id)"
         />
       </section>
     </div>

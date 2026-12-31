@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineComponent, h } from "vue";
-import { ExtensionIcon } from "@hanafubuki/extension-sdk/ui";
+import { ExtensionIcon } from "./nativeUi";
 
 const icon = defineProps<{ name: string; size?: 12 | 16 | 20 | 24 }>();
 

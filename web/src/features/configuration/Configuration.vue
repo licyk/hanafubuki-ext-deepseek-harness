@@ -9,7 +9,7 @@ import {
   SettingsRow,
   StatusBadge,
   useDeferredPresence,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import Icon from "../../shared/Icon.vue";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";

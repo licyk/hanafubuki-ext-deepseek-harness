@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import tomllib
 import zipfile
 from pathlib import Path
 
@@ -24,7 +23,7 @@ def version_parts(tag: str) -> tuple[int, ...]:
 
 
 def release_tag(root: Path = ROOT, expected: str = "") -> str:
-    manifest = tomllib.loads((root / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "extension.json").read_text(encoding="utf-8"))
     if manifest["id"] != EXTENSION_ID or manifest["update"]["url"] != UPDATE_URL:
         raise ValueError("Release manifest extension ID or update URL is not the expected one")
     tag = f"v{manifest['version']}"
@@ -51,7 +50,7 @@ def verify_assets(directory: Path, expected: str = "", root: Path = ROOT) -> str
     with zipfile.ZipFile(archive) as bundle:
         if bundle.testzip() is not None:
             raise ValueError("Release ZIP is corrupt")
-        if bundle.read("hanafubuki-extension.toml") != (root / "hanafubuki-extension.toml").read_bytes():
+        if bundle.read("extension.json") != (root / "extension.json").read_bytes():
             raise ValueError("Packaged manifest does not match the tagged source")
     return tag
 

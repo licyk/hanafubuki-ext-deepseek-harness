@@ -1,56 +1,44 @@
-body {
-  margin: 0;
-}
-/* Every section hides the host's header, so the host hands the page its whole
- * height (`fill`). Carry it down as a flex column — `AsyncRegion` and the
- * shell below it flex into it — so the status stays put and only a list that
- * opts into `fill` scrolls inside itself. */
-html,
-body,
-#app {
-  height: 100%;
-}
-main {
+.hf-dsh-native {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
-.stack {
+.hf-dsh-native .stack {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-inline-size: 0;
   min-height: 0;
 }
-.configuration-value {
+.hf-dsh-native .configuration-value {
   user-select: text;
 }
 
 /* The status grid and the list section below it, shared by Versions and
  * Node.js: status at its natural height, the list flexing into what remains
  * and scrolling inside itself. */
-.version-fill {
+.hf-dsh-native .version-fill {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
 }
-.kv-grid {
+.hf-dsh-native .kv-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3) var(--space-5);
 }
-.kv-grid div {
+.hf-dsh-native .kv-grid div {
   min-width: 0;
 }
-.kv-grid dt {
+.hf-dsh-native .kv-grid dt {
   color: var(--text-secondary);
   font: var(--type-caption-strong);
 }
 /* The pair rather than `--type-body`, which would also reset `.mono`'s family. */
-.kv-grid dd {
+.hf-dsh-native .kv-grid dd {
   margin-top: var(--space-1);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -59,7 +47,7 @@ main {
 }
 /* A group of its own: 24 from the status above (12 of gap, 12 here), under a
  * Body Strong header 8 above the list. */
-.version-history-section {
+.hf-dsh-native .version-history-section {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -70,6 +58,6 @@ main {
   min-height: 200px;
   margin-top: var(--space-3);
 }
-.version-history-section h4 {
+.hf-dsh-native .version-history-section h4 {
   font: var(--type-body-strong);
 }
