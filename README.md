@@ -19,9 +19,11 @@
 
 `lts` 取当前平台有 npm 且符合目标 dsh 范围的最新 LTS。`latest` 从全部发布中选择，可能包含范围允许的预览版。可指定完整版本。已存的 Node.js 主版本仍可读取。旧 dsh 标签请改选具体版本或留空。失败后先刷新查看实际运行时，再重试。原有配置及缓存无需手工删除。
 
+默认新建托管实例名称为 `DeepSeek Harness`，与类型产品名称一致；全局 npm 附加类型声明 `DeepSeek Harness (global npm install)`，现有实例名称不变。
+
 ### 配置隔离
 
-**设置 → 扩展 → DeepSeek Harness → 使用实例独立的 DSH_HOME** 默认开启。它对所有托管实例生效，每个实例使用自己的 `<实例根目录>/dsh-home`。关闭时扩展不指定 `DSH_HOME`，沿用系统环境，未设置时由 dsh 使用默认目录 `~/.dsh`。`DSH_AGENTS_HOME` 仍为该实例的 `agents-home`。请重启服务并重新打开终端。开关不删除或搬迁文件。
+**设置 → DeepSeek Harness → 使用实例独立的 DSH_HOME** 默认开启。它对所有托管实例生效，每个实例使用自己的 `<实例根目录>/dsh-home`。关闭时扩展不指定 `DSH_HOME`，沿用系统环境，未设置时由 dsh 使用默认目录 `~/.dsh`。`DSH_AGENTS_HOME` 仍为该实例的 `agents-home`。请重启服务并重新打开终端。开关不删除或搬迁文件。
 
 **实例管理 → 配置** 显示生效路径并提供设置入口。启用隔离、实例已停止时，可在配置目录下方点击「复制缺失配置…」，确认后从 `~/.dsh` 和 `~/.agents` 补齐缺失文件。凭据和会话可能一同复制。跳过链接和已有文件，复制完成前请保持实例停止。每个托管实例有自己的 `core/.npmrc` 和 npm 前缀；npm 的下载缓存使用宿主共享缓存中该扩展的目录，旧宿主或全局前缀沿用各自的缓存配置。
 
@@ -35,7 +37,7 @@
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.74, <0.5`. Create a **DeepSeek Harness** instance. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.74, <0.5`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` selects the latest release, including previews by default. Turn off preview tracking in extension settings to follow stable releases only. Automatic updates never downgrade a newer installation. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
@@ -83,4 +85,17 @@ python -m ty check --extra-search-path . --extra-search-path ../sd-webui-all-in-
 python scripts/package.py
 ```
 
-Use an environment outside the checkout and `--no-bin-links` because a development link cannot contain symlinks. Upload the generated `dist/io.github.licyk.deepseek-harness-<version>.zip` and `dist/latest.json` together to release `v<version>`. Hanafubuki uses the [update index](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json) to check package integrity and offer new extension versions.
+Use an environment outside the checkout and `--no-bin-links` because a development link cannot contain symlinks. CI tests the launcher with the AIO source at commit `1ccc0b2fca460a5d6a9f1eded9daaa756806a0c6`, matching the Hanafubuki 0.4.77 host. The public `latest.json` update URL remains unchanged.
+
+## Release / 自动发布
+
+Update `version` in `hanafubuki-extension.toml`, commit, then push a matching stable version tag. For example, when the manifest version is `0.8.1`:
+
+```sh
+git tag -a v0.8.1 -m "Release 0.8.1"
+git push origin v0.8.1
+```
+
+The Release extension workflow runs the reusable Check extension workflow against the tagged commit, builds and checks the package on GitHub Actions, verifies the ZIP and `latest.json`, and publishes those exact CI artifacts. A tag must match the manifest; older or duplicate releases are rejected. Normal branch pushes and pull requests only test; manually dispatching Release extension is a build-and-verify dry run, never a release.
+
+修改 `hanafubuki-extension.toml` 中的 `version` 并提交，再推送对应 `vX.Y.Z` Git 标签，即可自动构建、检查并发布。发布使用 CI 构建的 ZIP 及标准 `latest.json`，不会重新发布旧版本，也没有发布后的额外检查。手动运行只验证构建，不发布。

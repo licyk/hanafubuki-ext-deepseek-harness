@@ -6,6 +6,7 @@
 # prefix's own npm, `npm install --global` (backend/instances/plans.py); Node.js is
 # never downloaded, replaced or emptied.
 name = "dsh-global"
+defaultName = "DeepSeek Harness (global npm install)"
 provider = "backend"
 attachOnly = true
 displayName = { key = "ext.io.github.licyk.deepseek-harness.globalType.name" }

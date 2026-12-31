@@ -62,6 +62,7 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue((ROOT / document["backend"]["python"]).is_file())
         self.assertEqual(document["permissions"]["instances"], "own-types")
         self.assertTrue(document["permissions"]["processes"])
+        self.assertEqual(document["contributes"]["settingsOverview"], {"icon": {"lucide": "settings-2"}, "order": 10})
 
     def test_every_contributed_path_exists(self) -> None:
         contributes = manifest()["contributes"]
@@ -81,6 +82,8 @@ class ManifestTest(unittest.TestCase):
     def test_type(self) -> None:
         document = descriptor()
         self.assertEqual((document["name"], document["provider"]), ("dsh", "backend"))
+        self.assertEqual(document["defaultName"], "DeepSeek Harness")
+        self.assertEqual(descriptor("dsh-global")["defaultName"], "DeepSeek Harness (global npm install)")
         core, node = document["components"]
         self.assertEqual(core["name"], "core")
         self.assertNotIn("external", core)

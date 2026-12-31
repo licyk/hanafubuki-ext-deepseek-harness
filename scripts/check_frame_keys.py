@@ -1,4 +1,4 @@
-"""Checks that every string the versions page asks for is defined, in both locales.
+"""Checks that every string the management pages ask for is defined, in both locales.
 
 The page calls ``t("key")`` for its own strings and, for the components an
 update check reports, ``t(`component_${name}`)``. This reads the page's source
@@ -18,8 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # A key either literal, or a prefix the page completes from data it was sent.
-LITERAL = re.compile(r"""\bt\(\s*["']([A-Za-z_]+)["']""")
-PREFIXED = re.compile(r"""\bt\(`([A-Za-z_]+)\$\{""")
+LITERAL = re.compile(r"""\bt\(\s*["']([A-Za-z0-9_]+)["']""")
+PREFIXED = re.compile(r"""\bt\(`([A-Za-z0-9_]+)\$\{""")
 # The names the page completes `component_` with: the update check's components.
 COMPONENTS = ("core", "node")
 
@@ -34,7 +34,10 @@ def used_keys(source: str) -> set[str]:
 
 def main() -> int:
     """Compares the page's keys with each locale's, and prints what is wrong."""
-    used = used_keys((ROOT / "web" / "src" / "App.vue").read_text(encoding="utf-8"))
+    used: set[str] = set()
+    for path in (ROOT / "web" / "src").rglob("*"):
+        if path.suffix in {".ts", ".vue"}:
+            used.update(used_keys(path.read_text(encoding="utf-8")))
     frames = {
         name: json.loads((ROOT / "locales" / f"{name}.json").read_text(encoding="utf-8"))["frame"]
         for name in ("en", "zh")

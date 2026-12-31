@@ -1,0 +1,66 @@
+name: Check extension
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+    inputs:
+      release-artifact:
+        description: Upload the package built and tested by this job
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Validate release version
+        if: inputs.release-artifact
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python scripts/release.py tag --expected "$RELEASE_TAG"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+      - name: Fetch the pinned AIO launcher source for tests
+        env:
+          AIO_REV: 1ccc0b2fca460a5d6a9f1eded9daaa756806a0c6
+        run: |
+          set -euo pipefail
+          aio="$RUNNER_TEMP/sd-webui-all-in-one"
+          git init "$aio"
+          git -C "$aio" fetch --depth 1 https://github.com/licyk/sd-webui-all-in-one.git "$AIO_REV"
+          git -C "$aio" checkout --detach FETCH_HEAD
+          test "$(git -C "$aio" rev-parse HEAD)" = "$AIO_REV"
+          echo "SD_WEBUI_ALL_IN_ONE_PATH=$aio" >> "$GITHUB_ENV"
+      - run: python -m pip install -r requirements.txt 'pykardia[host]==0.7.0' pytest ruff ty
+      - run: npm ci --no-bin-links --prefix web
+      - run: bun run --cwd web test
+      - run: bun run --cwd web build
+      - run: python scripts/check_frame_keys.py
+      - run: ruff check .
+      - run: python -m pytest -q
+      - run: python -m ty check --extra-search-path . --extra-search-path "$SD_WEBUI_ALL_IN_ONE_PATH" --extra-search-path "$SD_WEBUI_ALL_IN_ONE_PATH/sd_webui_all_in_one/patcher" .
+      - run: python scripts/package.py
+      - name: Verify the release assets
+        if: inputs.release-artifact
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python scripts/release.py verify --directory dist --tag "$RELEASE_TAG"
+      - name: Upload the tested package
+        if: inputs.release-artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dsh-release-build
+          path: |
+            dist/io.github.licyk.deepseek-harness-*.zip
+            dist/latest.json
+          if-no-files-found: error

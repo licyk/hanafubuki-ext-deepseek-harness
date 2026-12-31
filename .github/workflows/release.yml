@@ -1,0 +1,63 @@
+name: Release extension
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Manual dispatch is always a dry run. Only pushing a version tag publishes.
+concurrency:
+  group: dsh-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+    with:
+      release-artifact: true
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'licyk/hanafubuki-ext-deepseek-harness'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: dsh-publish-stable
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dsh-release-build
+          path: release
+      - name: Check tagged commit and publish the verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release.py verify --directory release --tag "$RELEASE_TAG"
+          tag_commit=$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")
+          test "$tag_commit" = "$(git rev-parse HEAD)"
+          # Recheck the live tag, including annotated tags, before attaching assets.
+          remote_refs=$(git ls-remote origin "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")
+          remote_commit=$(printf '%s\n' "$remote_refs" | awk -v ref="refs/tags/${RELEASE_TAG}" '$2 == ref {base=$1} $2 == ref "^{}" {peeled=$1} END {print (peeled ? peeled : base)}')
+          test "$remote_commit" = "$tag_commit"
+          current=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          python scripts/release.py newer --tag "$RELEASE_TAG" --previous "$current"
+          gh release create "$RELEASE_TAG" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "DeepSeek Harness $RELEASE_TAG" --generate-notes --latest \
+            "release/io.github.licyk.deepseek-harness-${RELEASE_TAG#v}.zip" \
+            release/latest.json
