@@ -347,6 +347,8 @@ class BackendProtocolTest(unittest.TestCase):
         self.host.settings = {}
         steps = self.plan("install", {})
         self.assertEqual(steps[2]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+        # Simulate the runtime installed by the completed initial plan.
+        self.runtime()
         self.install_dsh("0.4.0-rc.1")
         answer = self.check()
         self.assertFalse(answer["hasUpdate"])
@@ -375,14 +377,19 @@ class BackendProtocolTest(unittest.TestCase):
         self.install_dsh("0.2.2")
         self.assertTrue(self.check()["hasUpdate"])
         self.assertEqual(self.check()["latest"], "0.3.0")
-        steps = self.plan("update", {"version": "0.4.0-rc.1"})
+        steps = self.plan("update", {})
         self.assertEqual(steps[1]["command"][-1], "@deepseek-ai/dsh@0.3.0")
+        self.assertFalse(any(step["kind"] == "download" for step in steps))
+        # A named update is an explicit switch, independent of automatic preview tracking.
+        preview = self.plan("update", {"version": "0.4.0-rc.1"})
+        self.assertEqual(preview[1]["command"][-1], "@deepseek-ai/dsh@0.4.0-rc.1")
+        self.assertFalse(any(step["kind"] == "download" for step in preview))
         self.assertEqual(len(self.host.fetched), 1)
         for version in ("0.3.0", "0.4.0-rc.1"):
             self.install_dsh(version)
             self.assertFalse(self.check()["hasUpdate"])
             reply = self.host.request(
-                "provider.installPlan", {"type": TYPE_ID, "kind": "update", "instance": self.instance}
+                "provider.installPlan", {"type": TYPE_ID, "kind": "update", "values": {}, "instance": self.instance}
             )
             self.assertIn("error", reply)
         self.assertEqual(self.plan("reinstall", {"version": "0.2.2"})[-2]["command"][-2], "0.2.2")
@@ -557,17 +564,22 @@ class GlobalPrefixTest(unittest.TestCase):
         for kind in ("update", "install", "reinstall"):
             step, verify = self.plan(kind, {"version": "0.2.2"})
             self.assertEqual(
-                step["command"][:4],
+                step["command"][:5],
                 [
                     "{component.core}/bin/node",
                     "{component.core}/lib/node_modules/npm/bin/npm-cli.js",
                     "install",
+                    "--verbose",
                     "--global",
                 ],
             )
-            expected = "0.3.0" if kind == "update" else "0.2.2"
-            self.assertEqual(step["command"][-1], "@deepseek-ai/dsh@" + expected)
-            self.assertEqual(verify["command"][-3:], ["{component.core}/lib", expected, "24.11.0"])
+            # Named update, install and reinstall all pin the explicitly chosen release.
+            self.assertEqual(step["command"][-1], "@deepseek-ai/dsh@0.2.2")
+            self.assertEqual(verify["command"][-3:], ["{component.core}/lib", "0.2.2", "24.11.0"])
+        self.host.settings = {"trackPreviews": False}
+        step, verify = self.plan("update", {})
+        self.assertEqual(step["command"][-1], "@deepseek-ai/dsh@0.3.0")
+        self.assertEqual(verify["command"][-3:], ["{component.core}/lib", "0.3.0", "24.11.0"])
         self.assertFalse(any("index.json" in url for url in self.host.fetched))
 
     def test_attached_instance_keeps_the_user_environment_and_cannot_copy(self):
