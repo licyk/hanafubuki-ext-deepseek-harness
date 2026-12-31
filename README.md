@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.74, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
+在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.4.80, <0.5`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
 
 ### 选择版本
 
@@ -37,7 +37,7 @@
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.74, <0.5`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.4.80, <0.5`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` selects the latest release, including previews by default. Turn off preview tracking in extension settings to follow stable releases only. Automatic updates never downgrade a newer installation. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
@@ -89,11 +89,11 @@ Use an environment outside the checkout and `--no-bin-links` because a developme
 
 ## Release / 自动发布
 
-Update `version` in `hanafubuki-extension.toml`, commit, then push a matching stable version tag. For example, when the manifest version is `0.8.1`:
+Update `version` in `hanafubuki-extension.toml`, commit, then push a matching stable version tag. For example, when the manifest version is `0.8.2`:
 
 ```sh
-git tag -a v0.8.1 -m "Release 0.8.1"
-git push origin v0.8.1
+git tag -a v0.8.2 -m "Release 0.8.2"
+git push origin v0.8.2
 ```
 
 The Release extension workflow runs the reusable Check extension workflow against the tagged commit, builds and checks the package on GitHub Actions, verifies the ZIP and `latest.json`, and publishes those exact CI artifacts. A tag must match the manifest; older or duplicate releases are rejected. Normal branch pushes and pull requests only test; manually dispatching Release extension is a build-and-verify dry run, never a release.

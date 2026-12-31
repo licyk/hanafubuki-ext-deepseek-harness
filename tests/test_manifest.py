@@ -50,7 +50,7 @@ class ManifestTest(unittest.TestCase):
     def test_manifest(self) -> None:
         document = manifest()
         self.assertEqual(document["id"], EXTENSION_ID)
-        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.74, <0.5", "api": 2})
+        self.assertEqual(document["engines"], {"hanafubuki": ">=0.4.80, <0.5", "api": 2})
         self.assertEqual(
             document["update"],
             {"url": "https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest/download/latest.json"},
@@ -62,7 +62,12 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue((ROOT / document["backend"]["python"]).is_file())
         self.assertEqual(document["permissions"]["instances"], "own-types")
         self.assertTrue(document["permissions"]["processes"])
-        self.assertEqual(document["contributes"]["settingsOverview"], {"icon": {"lucide": "settings-2"}, "order": 10})
+        overview = document["contributes"]["settingsOverview"]
+        assert overview["icon"] == {"lucide": "settings-2"}
+        assert overview["order"] == 10
+        assert set(overview["help"]) == {"en", "zh"}
+        for language in ("en", "zh"):
+            assert all(term in overview["help"][language] for term in ('dsh-home', 'DSH_AGENTS_HOME', 'npm', 'Node.js'))
 
     def test_every_contributed_path_exists(self) -> None:
         contributes = manifest()["contributes"]
