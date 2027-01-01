@@ -208,12 +208,9 @@ class ProviderApp(ExtensionApp):
             check()
             verified = location(wire, TYPE_ID, {instance_id: instance})
             parts = components(instance)
-            root = Path(instance["path"])
+            root = home.managed_root(Path(instance["path"]))
             if (
-                not root.is_absolute()
-                or not root.is_dir()
-                or home.linked(root)
-                or root.resolve() != root.absolute()
+                root is None
                 or parts.core.external
                 or not parts.core.path.is_absolute()
                 or any(

@@ -89,6 +89,31 @@ class InterceptTest(unittest.TestCase):
         self.assertEqual([entry["kind"] for entry in self.entries()], ["printed", "open"])
         self.assertEqual(self.browser_log(), [])
 
+    def test_canonical_scope_matches_node_resolution_through_prefix_alias(self) -> None:
+        alias = self.directory / "core-alias"
+        # Windows directory junctions need no symlink privilege; elsewhere use
+        # a directory symlink, which reproduces macOS's system temp alias.
+        assert NODE is not None
+        result = subprocess.run(
+            [
+                NODE,
+                "-e",
+                'require("node:fs").symlinkSync(process.argv[1], process.argv[2], "junction")',
+                str(self.prefix),
+                str(alias),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env = {**launch.dsh_environment(os.environ, alias, self.channel), "FAKE_BROWSER_LOG": str(self.browser)}
+        result = self.start_dsh(alias, 4571, env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry["kind"] for entry in self.entries()], ["printed", "open"])
+        self.assertEqual(self.browser_log(), [])
+
     def test_hook_reaches_the_child_through_the_scrub(self) -> None:
         # The child dsh spawns keeps NODE_OPTIONS and the channel's variable.
         scrubbed = {
@@ -114,6 +139,34 @@ class InterceptTest(unittest.TestCase):
         write_open_package(project / "node_modules" / "open")
         (project / "main.mjs").write_text('import open from "open";\nawait open("http://127.0.0.1:9/");\n')
         result = self.run_node(str(project / "main.mjs"), cwd=project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.browser_log(), ["http://127.0.0.1:9/"])
+        self.assertEqual(self.entries(), [])
+
+    def test_package_linked_outside_prefix_is_left_alone(self) -> None:
+        project = self.directory / "elsewhere"
+        target = project / "node_modules" / "open"
+        write_open_package(target)
+        assert NODE is not None
+        under_prefix = self.prefix / "node_modules" / "open"
+        shutil.rmtree(under_prefix)  # Only the test fixture's fake package.
+        result = subprocess.run(
+            [
+                NODE,
+                "-e",
+                'require("node:fs").symlinkSync(process.argv[1], process.argv[2], "junction")',
+                str(target),
+                str(under_prefix),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        script = self.prefix / "outside.mjs"
+        script.write_text('import open from "open"; await open("http://127.0.0.1:9/");')
+        result = self.run_node(str(script))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.browser_log(), ["http://127.0.0.1:9/"])
         self.assertEqual(self.entries(), [])

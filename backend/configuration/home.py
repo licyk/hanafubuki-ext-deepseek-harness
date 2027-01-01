@@ -24,6 +24,34 @@ def linked(path: Path) -> bool:
     return path.is_symlink() or (os.name == "nt" and bool(getattr(path.lstat(), "st_file_attributes", 0) & 0x400))
 
 
+def managed_root(path: Path) -> Path | None:
+    """Resolve an authoritative host root without accepting user-created links.
+
+    Windows DOS 8.3 spellings resolve to long names without being symlinks.
+    macOS exposes /var, /tmp and /etc through fixed /private aliases. Reject
+    other links/reparse points, even at ancestors, and use the canonical path
+    for every destination. No relative traversal or linked root is accepted.
+    """
+    if not path.is_absolute() or ".." in path.parts:
+        return None
+    try:
+        if not path.is_dir() or linked(path):
+            return None
+        for parent in path.parents:
+            if not linked(parent):
+                continue
+            if (
+                sys.platform == "darwin"
+                and parent in (Path("/var"), Path("/tmp"), Path("/etc"))
+                and parent.resolve(strict=True) == Path("/private") / parent.name
+            ):
+                continue
+            return None
+        return path.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+
+
 def copies(root: Path, user: Path | None = None) -> list[Copy]:
     base = user or Path.home()
     return [

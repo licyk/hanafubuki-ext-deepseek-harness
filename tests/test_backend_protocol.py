@@ -653,7 +653,9 @@ class BackendProtocolTest(unittest.TestCase):
         self.host.settings = {"useInstanceHome": False}
         self.assertIn("error", self.host.request(method, params))
         self.host.settings = {}
-        reply = self.host.request(method, params)["result"]
+        answer = self.host.request(method, params)
+        self.assertIn("result", answer, answer)
+        reply = answer["result"]
         self.assertEqual(reply["copied"], 2)
         self.assertEqual((self.root / "agents-home" / "profile").read_text(), "agent")
         self.assertEqual((self.root / "dsh-home" / "state").read_text(), "private")
@@ -719,7 +721,7 @@ class BackendProtocolTest(unittest.TestCase):
             worker = Thread(target=lambda: results.append(self.host.operation(params, task_id=active)))
             worker.start()
             try:
-                self.assertTrue(entered.wait(5))
+                self.assertTrue(entered.wait(5), results)
                 for instance_id, request_id, task_id in (
                     ("dsh-1", active, active),
                     ("other", active, None),

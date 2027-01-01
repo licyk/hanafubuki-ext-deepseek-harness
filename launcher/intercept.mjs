@@ -16,12 +16,12 @@
 //
 // Every other Node program dsh runs (tools, MCP servers) loads this too, so
 // it does nothing outside dsh's prefix and without the channel.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
 // A namespace import: a Node without `registerHooks` (before 22.15), which a
 // tool dsh runs may pin, still loads this file and is left alone.
 import * as nodeModule from "node:module";
 import { sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const channel = process.env.HFX_DSH_OPEN_CHANNEL;
 const prefix = process.env.HFX_DSH_PREFIX; // dsh's npm prefix: `core`
@@ -29,17 +29,25 @@ const prefix = process.env.HFX_DSH_PREFIX; // dsh's npm prefix: `core`
 if (channel && prefix && typeof nodeModule.registerHooks === "function") {
   const fold = (url) =>
     process.platform === "win32" ? url.toLowerCase() : url;
-  const scope = fold(
-    pathToFileURL(prefix.endsWith(sep) ? prefix : prefix + sep).href,
-  );
+  // Compare canonical filesystem URLs, not path spellings: Node resolves
+  // macOS /var through /private/var but can retain Windows DOS 8.3 aliases.
+  // Without a resolvable prefix, do not replace packages outside its scope.
+  let scope = null;
+  try {
+    const canonical = realpathSync.native(prefix);
+    scope = fold(pathToFileURL(canonical.endsWith(sep) ? canonical : canonical + sep).href);
+  } catch { /* Missing/unavailable prefix: leave resolution unmodified. */ }
   const stub = new URL("./open-stub.mjs", import.meta.url).href;
   // The `open` package's entry: a file directly in a `node_modules/open/` under dsh's prefix.
   const isOpenEntry = (url) => {
     const folded = fold(url);
-    return (
-      folded.startsWith(scope) &&
-      /\/node_modules\/open\/[^/]+\.js$/.test(folded)
-    );
+    const entry = /\/node_modules\/open\/[^/]+\.js$/;
+    if (scope === null || !folded.startsWith("file:") || !entry.test(folded)) return false;
+    try {
+      const canonical = fold(pathToFileURL(realpathSync.native(fileURLToPath(url))).href);
+      // Do not intercept a symlinked package whose actual files are outside dsh.
+      return canonical.startsWith(scope) && entry.test(canonical);
+    } catch { return false; }
   };
 
   nodeModule.registerHooks({

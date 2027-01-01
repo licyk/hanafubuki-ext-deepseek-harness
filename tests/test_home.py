@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from configuration import home
+from tests.support import NODE
 
 
 class CopyTest(unittest.TestCase):
@@ -23,6 +25,55 @@ class CopyTest(unittest.TestCase):
     def write(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def test_managed_root_resolves_system_temp_aliases(self) -> None:
+        self.root.mkdir()
+        self.assertEqual(home.managed_root(self.root), self.root.resolve(strict=True))
+        self.assertIsNone(home.managed_root(self.root / "missing"))
+        self.assertIsNone(home.managed_root(Path("relative")))
+        self.assertIsNone(home.managed_root(self.root / ".." / self.root.name))
+
+    @unittest.skipUnless(sys.platform == "win32", "DOS 8.3 aliases are Windows-specific")
+    def test_managed_root_resolves_dos_alias_without_accepting_reparse_links(self) -> None:
+        import ctypes
+
+        path = self.base / "Long Synthetic Directory"
+        path.mkdir()
+        root = path / "instance"
+        root.mkdir()
+        short = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(path), short, len(short))
+        if not size or Path(short.value) == path:
+            self.skipTest("fixture filesystem has no 8.3 aliases")
+        alias = Path(short.value) / "instance"
+        self.assertNotEqual(alias.absolute(), alias.resolve())
+        self.assertEqual(home.managed_root(alias), root.resolve(strict=True))
+
+    def test_managed_root_rejects_user_link_at_root_or_ancestor(self) -> None:
+        self.root.mkdir()
+        alias = self.base / "alias"
+        if sys.platform == "win32":
+            if NODE is None:
+                self.skipTest("Node is needed to make a directory junction without a symlink privilege")
+            result = subprocess.run(
+                [
+                    NODE,
+                    "-e",
+                    'require("node:fs").symlinkSync(process.argv[1], process.argv[2], "junction")',
+                    str(self.root),
+                    str(alias),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        else:
+            alias.symlink_to(self.root, target_is_directory=True)
+        (self.root / "child").mkdir()
+        self.assertIsNone(home.managed_root(alias))
+        self.assertIsNone(home.managed_root(alias / "child"))
 
     def test_only_existing_homes_are_copied_each_into_its_folder(self) -> None:
         self.assertEqual(home.copies(self.root, self.user), [])
