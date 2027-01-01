@@ -25,6 +25,8 @@ export function manager(id: PageId, client: Client) {
     error: "",
     actionError: "",
     copyNotice: "",
+    copying: false,
+    cancelling: false,
     taskRunning: false,
     status: shallowRef<Status | null>(null),
     catalog: shallowRef<Catalog | null>(null),
@@ -114,13 +116,27 @@ export function manager(id: PageId, client: Client) {
         }
       });
     },
-    copy() {
+    copy(expected: { identity: string; revision: number }) {
       if (id !== "configuration" || !page.status?.canCopyHome || page.error || page.loading) return;
+      const { identity, revision } = expected;
+      if (identity !== page.status.identity || revision !== page.status.revision) return;
       return page.act(async () => {
         page.copyNotice = "";
-        const result = await client.call<{ notice: string | null }>("copy-user-home");
-        page.copyNotice = result.notice ?? "";
+        page.copying = true;
+        try {
+          const result = await client.call<{ notice: string | null }>("copy-user-home", { identity, revision });
+          page.copyNotice = result.notice ?? "";
+        } finally { page.copying = false; page.cancelling = false; }
       });
+    },
+    async cancelCopy() {
+      if (!page.copying || page.cancelling) return;
+      page.cancelling = true;
+      try {
+        if (!await client.cancelCopy() && page.copying) page.cancelling = false;
+      } catch (error) {
+        if (page.copying) { page.actionError = message(error); page.cancelling = false; }
+      }
     },
     settings() {
       return page.act(() => client.openSettings(extension));

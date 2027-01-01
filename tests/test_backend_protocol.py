@@ -11,12 +11,14 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
 from hanafubuki_sdk import HostClient
 
+from configuration import home
 from node.platforms import machine_arch
 from protocol.backend import Backend
 from protocol.transport import ProviderApp
@@ -152,10 +154,13 @@ class FakeHost:
         elif method == "ui.frame.call":
             method, payload = params["method"], {**(params.get("params") or {}), **params["context"]}
         elif method == "provider.manage.copy-user-home":
-            method, payload = (
-                "copy-user-home",
-                {"instanceId": "dsh-1", "identity": "test-id", "revision": 1, "stopped": not self.running},
-            )
+            # Simulate the host coordinator rejecting a running instance.
+            if self.running:
+                return {"error": {"code": -32003, "message": "instance running"}}
+            answer = self.operation(params)
+            if "result" in answer:
+                return {"result": answer["result"]["result"]}
+            return answer
         else:
             method, payload = method, params
         answer = self._wire("/rpc", {"method": method, "payload": payload})
@@ -163,13 +168,41 @@ class FakeHost:
             return {"result": answer["result"]["result"]}
         return answer
 
+    def operation(self, params, *, task_id=None, values=None, instance_location=None):
+        data = {
+            "typeId": params["type"],
+            "operation": "copy-user-home",
+            "taskId": task_id or str(uuid4()),
+            "instance": instance_location or {**params["instance"], "root": str(self.instance_root)},
+            "values": values
+            if values is not None
+            else {
+                "requestId": task_id or str(uuid4()),
+                "expectedInstanceIdentity": "test-id",
+                "expectedConfigRevision": 1,
+                "expectedTypeId": params["type"],
+            },
+        }
+        return self._wire(f"/{self.app.capability}/provider/operation", data, bearer=False)
+
+    def cancel_operation(self, task_id):
+        return self._wire(
+            f"/{self.app.capability}/provider/operation_cancel",
+            {
+                "typeId": TYPE_ID,
+                "operation": "copy-user-home",
+                "taskId": task_id,
+            },
+            bearer=False,
+        )
+
     def _answer(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((method, params))
         if method in self.refused:
             return {"error": {"code": -32002, "message": f"{method} refused"}}
         if method == "host.info":
             result = {
-                "appVersion": "0.5.0",
+                "appVersion": "0.5.3",
                 "platform": self.platform,
                 "preferences": {"locale": "zh", "network": {"proxyMode": "disabled"}},
             }
@@ -601,7 +634,7 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertIsNone(self.status()["homePath"])
         self.assertEqual(self.status()["agentsPath"], str(self.root / "agents-home"))
 
-    def test_only_the_maintenance_operation_returns_a_copy_plan(self):
+    def test_only_the_exclusive_operation_copies_missing_files(self):
         source = self.user / ".dsh"
         source.mkdir()
         (source / "state").write_text("private")
@@ -613,7 +646,7 @@ class BackendProtocolTest(unittest.TestCase):
         rejected = self.host.request(
             "ui.frame.call", {"frame": "configuration", "method": "copy-user-home", "context": {"instanceId": "dsh-1"}}
         )
-        self.assertEqual(rejected["error"]["code"], -32003)
+        self.assertIn("error", rejected)
         self.host.running = True
         self.assertIn("error", self.host.request(method, params))
         self.host.running = False
@@ -625,6 +658,107 @@ class BackendProtocolTest(unittest.TestCase):
         self.assertEqual((self.root / "agents-home" / "profile").read_text(), "agent")
         self.assertEqual((self.root / "dsh-home" / "state").read_text(), "private")
         self.assertEqual(self.host.request(method, params)["result"]["copied"], 0)
+        self.assertFalse(any(name.startswith("tasks.") for name, _ in self.host.calls))
+
+    def test_operation_rechecks_identity_revision_and_location_under_lease(self):
+        source = self.user / ".dsh"
+        source.mkdir()
+        (source / "state").write_text("private")
+        params = {"type": TYPE_ID, "instance": self.instance}
+        correct = {
+            "requestId": "guard-test",
+            "expectedInstanceIdentity": "test-id",
+            "expectedConfigRevision": 1,
+            "expectedTypeId": TYPE_ID,
+        }
+        for bad in (
+            {},
+            {**correct, "expectedInstanceIdentity": "stale"},
+            {**correct, "expectedConfigRevision": 2},
+            {**correct, "expectedTypeId": GLOBAL_TYPE_ID},
+        ):
+            self.assertIn("error", self.host.operation(params, values=bad))
+        forged = {**self.instance, "root": str(self.directory / "other")}
+        self.assertIn("error", self.host.operation(params, instance_location=forged))
+        self.assertFalse((self.root / "dsh-home").exists())
+        self.assertIn(
+            "error",
+            self.host._wire(
+                "/rpc",
+                {
+                    "method": "copy-user-home",
+                    "payload": {
+                        "instanceId": "dsh-1",
+                        "identity": "test-id",
+                        "revision": 1,
+                        "stopped": True,
+                    },
+                },
+            ),
+        )
+
+    def test_provider_cancellation_before_and_during_copy(self):
+        source = self.user / ".dsh"
+        source.mkdir()
+        (source / "state").write_text("private")
+        params = {"type": TYPE_ID, "instance": self.instance}
+        early, active = str(uuid4()), str(uuid4())
+        self.assertIn("result", self.host.cancel_operation(early))
+        self.assertIn("error", self.host.operation(params, task_id=early))
+        self.assertFalse((self.root / "dsh-home").exists())
+        entered, proceed = Event(), Event()
+        results = []
+        real_copy = home.copy_missing
+
+        def delayed(source, target, check):
+            entered.set()
+            self.assertTrue(proceed.wait(5))
+            return real_copy(source, target, check)
+
+        with patch.object(home, "copy_missing", side_effect=delayed):
+            worker = Thread(target=lambda: results.append(self.host.operation(params, task_id=active)))
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(5))
+                for instance_id, request_id, task_id in (
+                    ("dsh-1", active, active),
+                    ("other", active, None),
+                    ("dsh-1", "wrong", None),
+                ):
+                    response = self.host._wire(
+                        "/rpc",
+                        {
+                            "method": "active-copy",
+                            "payload": {
+                                "instanceId": instance_id,
+                                "requestId": request_id,
+                            },
+                        },
+                    )
+                    self.assertEqual(response["result"]["result"], {"taskId": task_id})
+                self.assertIn(
+                    "error",
+                    self.host._wire(
+                        "/rpc",
+                        {
+                            "method": "active-copy",
+                            "payload": {
+                                "instanceId": "dsh-1",
+                                "requestId": active,
+                            },
+                        },
+                        bearer=False,
+                    ),
+                )
+                self.assertIn("result", self.host.cancel_operation(active))
+            finally:
+                proceed.set()
+                worker.join(8)
+        self.assertFalse(worker.is_alive())
+        self.assertIn("error", results[0])
+        self.assertFalse((self.root / "dsh-home").exists())
+        self.assertEqual(self.host.app.operations, {})
+        self.assertEqual(self.host.operation(params)["result"]["result"]["copied"], 1)
 
 
 @NO_SHELL_NODE

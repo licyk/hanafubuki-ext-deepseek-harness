@@ -66,6 +66,35 @@ class CopyTest(unittest.TestCase):
         self.assertFalse((other / "key").exists())
         self.assertFalse((target / "alias").exists())
 
+    def test_copy_refuses_overlap_before_creating_a_target(self) -> None:
+        source = self.user / ".dsh"
+        self.write(source / "original", "leave this intact")
+        target = source / "nested"
+        self.assertEqual(home.copy_missing(source, target), (0, 1))
+        self.assertFalse(target.exists())
+        self.assertEqual((source / "original").read_text(), "leave this intact")
+
+    def test_interruption_removes_only_incomplete_new_file(self) -> None:
+        source = self.user / ".dsh"
+        target = self.root / "dsh-home"
+        source.mkdir(parents=True)
+        (source / "large").write_bytes(b"a" * (2 * 1024 * 1024))
+        self.write(target / "original", "leave this intact")
+        calls = 0
+
+        def check():
+            nonlocal calls
+            calls += 1
+            if calls == 4:
+                raise home.CopyInterrupted("cancelled")
+
+        with self.assertRaises(home.CopyInterrupted):
+            home.copy_missing(source, target, check)
+        self.assertFalse((target / "large").exists())
+        self.assertEqual((target / "original").read_text(), "leave this intact")
+        self.assertEqual(home.copy_missing(source, target), (1, 0))
+        self.assertEqual((target / "large").stat().st_size, 2 * 1024 * 1024)
+
     def test_blocked_directory_does_not_overwrite_existing_data(self) -> None:
         self.write(self.user / ".dsh" / "profiles" / "test", "new")
         self.write(self.root / "dsh-home" / "profiles", "original")

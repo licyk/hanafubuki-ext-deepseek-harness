@@ -70,19 +70,6 @@ class Backend:
             raise RpcError(INVALID_PARAMS, f"Unknown server role {role}")
         return launch_command(self.context(host).layout(type_id, components(instance)))
 
-    def manage(
-        self,
-        host: Host,
-        type_id: str,
-        operation: str,
-        instance: dict[str, Any],
-        *,
-        values: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        if operation != "copy-user-home" or type_id != TYPE_ID:
-            raise RpcError(INVALID_PARAMS, f"Unknown operation {operation}")
-        return management.copy_plan(self.context(host), instance["id"])
-
     def check_update(
         self, host: Host, type_id: str, values: dict[str, Any], instance: dict[str, Any]
     ) -> dict[str, Any]:

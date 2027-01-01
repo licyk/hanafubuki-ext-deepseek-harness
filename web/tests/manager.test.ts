@@ -2,7 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { manager } from "../src/shared/manager";
 
 const installed = "1.0.0-rc.7";
-const status = { installed, nodeSource: "managed", running: false };
+const status = { installed, nodeSource: "managed", running: false, identity: "instance-identity", revision: 1 };
 const catalog = {
   latest: "1.0.0",
   hasUpdate: true,
@@ -47,6 +47,7 @@ function setup(
     async updateInstance(values: unknown, mode?: string) {
       changes.push([values, mode]);
     },
+    async cancelCopy() { return false; },
     async openSettings(path: string) {
       requests.push(path);
     },
@@ -145,15 +146,19 @@ describe("instance version actions", () => {
   test("configuration requests its declared operation and displays the returned notice", async () => {
     const { page, requests, client } = setup("configuration");
     await page.refresh();
-    await page.copy();
+    await page.copy({ identity: status.identity, revision: status.revision });
     expect(requests).toEqual([["status", undefined]]);
     page.status!.canCopyHome = true;
-    client.call = async <T>(name: string) => {
-      requests.push(name);
+    client.call = async <T>(name: string, params?: unknown) => {
+      requests.push([name, params]);
       return { notice: "Import submitted" } as T;
     };
-    await page.copy();
-    expect(requests.at(-1)).toBe("copy-user-home");
+    await page.copy({ identity: status.identity, revision: status.revision });
+    expect(requests.at(-1)).toEqual(["copy-user-home", { identity: status.identity, revision: status.revision }]);
+    const count = requests.length;
+    page.status!.revision = 2;
+    await page.copy({ identity: status.identity, revision: status.revision });
+    expect(requests).toHaveLength(count);
     expect(page.copyNotice).toBe("Import submitted");
   });
   test("configuration opens extension settings without changing management sections", async () => {

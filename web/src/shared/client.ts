@@ -1,6 +1,5 @@
 import type { ExtensionApi } from "@hanafubuki/extension-sdk";
 import type { Status } from "./contracts";
-import Settings from "../Settings.vue";
 
 export const TYPES = ["io.github.licyk.deepseek-harness:dsh", "io.github.licyk.deepseek-harness:dsh-global"];
 interface Snapshot {
@@ -15,6 +14,7 @@ export interface Client {
   call<T>(method: string, params?: unknown): Promise<T>;
   updateInstance(values: Record<string, unknown>, mode: "update", options: {confirm: boolean}): Promise<unknown>;
   openSettings(path: string): Promise<void>;
+  cancelCopy(): Promise<boolean>;
 }
 export async function rpc<T>(api: ExtensionApi, method: string, payload: Record<string, unknown>): Promise<T> {
   const url = new URL(api.backend.url ?? "");
@@ -31,8 +31,9 @@ export async function rpc<T>(api: ExtensionApi, method: string, payload: Record<
   return reply.result;
 }
 
-export function instanceClient(api: ExtensionApi, instanceId: string, finish: (error?: string) => void) {
-  let operation: string | null = null, disposed = false, polling = false;
+export function instanceClient(api: ExtensionApi, instanceId: string, finish: (error?: string) => void, showSettings: () => Promise<void>) {
+  let operation: string | null = null, disposed = false, polling = false, copyPending = false;
+  let copyRequest: string | null = null;
   const snapshot = async () => {
     const current = await api.tauri.invoke<Snapshot>("get_webui_instance", { instanceId });
     if (current.instance.id !== instanceId || !TYPES.includes(current.install.type) || !current.install.instanceIdentity)
@@ -54,17 +55,43 @@ export function instanceClient(api: ExtensionApi, instanceId: string, finish: (e
       return result;
     },
     async call<T>(method: string, params?: unknown): Promise<T> {
-      if(method!=="copy-user-home") throw Error("Unknown extension action");
-      const current = await snapshot();
-      if (disposed || current.install.type !== TYPES[0] || await running() || current.reinstallAction?.state !== "available")
-        throw Error("Stop the managed instance before copying configuration");
-      return rpc<T>(api,method, {instanceId, identity:current.install.instanceIdentity, revision:current.instance.configRevision,stopped:true});
+      if (method !== "copy-user-home") throw Error("Unknown extension action");
+      if (disposed || copyPending || operation) throw Error("An instance operation is already active");
+      copyPending = true;
+      try {
+        const current = await snapshot();
+        const expected = params as {identity?: string; revision?: number} | undefined;
+        if (current.install.type !== TYPES[0] || current.reinstallAction?.state !== "available" || await running() || disposed)
+          throw Error("Stop the managed instance before copying configuration");
+        if (!expected?.identity || !Number.isSafeInteger(expected.revision) || expected.identity !== current.install.instanceIdentity || expected.revision !== current.instance.configRevision)
+          throw Error("Instance changed; reload before copying configuration");
+        copyRequest = crypto.randomUUID();
+        const outcome = await api.instances.runOperation(instanceId, method, {
+          expectedInstanceIdentity: expected.identity, expectedConfigRevision: expected.revision, expectedTypeId: current.install.type,
+          requestId: copyRequest,
+        });
+        return {...(outcome.result as Record<string,unknown> ?? {}), notice: outcome.message} as T;
+      } finally { copyPending = false; copyRequest = null; }
+    },
+    async cancelCopy() {
+      // Host generates the operation id; correlate only this UI's request.
+      // Allow the provider to receive the run request before a quick cancel.
+      for (let attempt = 0; attempt < 20 && copyPending && !disposed; attempt++) {
+        const requestId = copyRequest;
+        if (requestId) {
+          const {taskId} = await rpc<{taskId: string | null}>(api, "active-copy", {instanceId, requestId});
+          if (copyRequest !== requestId || !copyPending || disposed) return false;
+          if (taskId) { await api.instances.cancelOperation(taskId); return true; }
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return false;
     },
     async updateInstance(values: Record<string,unknown>, _mode:"update", _options:{confirm:boolean}) {
       const current = await snapshot();
       if (disposed || current.reinstallAction?.state !== "available" || await running())
         throw Error(current.reinstallAction?.reason ?? "Stop the instance before switching versions");
-      if (disposed || operation) throw Error("An update is already active");
+      if (disposed || operation || copyPending) throw Error("An update is already active");
       const next = await api.tauri.invoke<Operation>("start_instance_reinstall", { request: {
         instanceId, expectedInstanceIdentity: current.install.instanceIdentity, expectedConfigRevision: current.instance.configRevision,
         mode:"update", recreateComponents: [], spec: {...current.install.spec,...values},
@@ -72,7 +99,7 @@ export function instanceClient(api: ExtensionApi, instanceId: string, finish: (e
       operation = next.operationId;
       return operation;
     },
-    async openSettings(_path:string) { await api.ui.openDialog({ title:"DeepSeek Harness", component:Settings, props:{api} }); },
+    async openSettings(_path:string) { await showSettings(); },
     async poll() {
       if(!operation || polling || disposed) return;
       polling=true;

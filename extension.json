@@ -13,7 +13,7 @@
     "zh": "使用托管或外部 Node.js 运行 DeepSeek Harness，切换正式版和预览版，管理各实例的配置目录。"
   },
   "engines": {
-    "hanafubuki": ">=0.5.0"
+    "hanafubuki": ">=0.5.3"
   },
   "frontend": {
     "entry": "dist/index.js",

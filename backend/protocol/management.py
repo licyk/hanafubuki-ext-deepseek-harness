@@ -1,4 +1,4 @@
-"""Read-only instance projections and the exclusive configuration import plan."""
+"""Read-only instance projections."""
 
 from __future__ import annotations
 
@@ -114,27 +114,6 @@ def query(ctx: Context, frame: str, method: str, instance_id: str, refresh: bool
         actual = node_version(shape.path(shape.node, parts))
         result.update({"registry": ctx.sources.settings.registry, "rows": choices.packages(ctx, data.releases, actual)})
     return result
-
-
-def copy_plan(ctx: Context, instance_id: str) -> dict[str, Any]:
-    found = ctx.instance(instance_id)
-    ctx.layout(found["type"], components(found))
-    if found["type"] != TYPE_ID or not ctx.sources.settings.isolate:
-        raise RpcError(REQUEST_FAILED, ctx.message("copyGlobal"))
-    if found.get("running"):
-        raise RpcError(REQUEST_FAILED, ctx.message("copyRunning"))
-    if not home.copies(Path(found["path"])):
-        raise RpcError(REQUEST_FAILED, ctx.message("copyNothing"))
-    return {
-        "steps": [
-            {
-                "kind": "run",
-                "command": ["{host.python}", "{extension.root}/backend/configuration/home.py", "{instance.root}"],
-                "cwd": "{component.core}",
-            }
-        ],
-        "notice": ctx.message("copyResult"),
-    }
 
 
 def overview(ctx: Context, instance_id: str) -> dict[str, Any]:

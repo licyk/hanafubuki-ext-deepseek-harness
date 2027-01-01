@@ -96,7 +96,9 @@
     "copy": "复制缺失配置…",
     "copyConfirm": "确认复制",
     "copyWarning": "将用户目录 ~/.dsh 和 ~/.agents 中缺失的文件复制到当前实例？文件可能包含登录凭据和会话。已有文件不会被覆盖。复制完成前请勿启动实例。",
-    "copyRunning": "请先停止实例，再复制配置。"
+    "copyRunning": "请先停止实例，再复制配置。",
+    "copyCancel": "取消复制",
+    "copyCancelling": "正在取消复制…"
   },
   "notices": {
     "nodeUnreadable": "所选的 Node.js 无法回应 `--version`：{program}。请在实例的路径中选择一个 bin/node（Windows 上为 node.exe）可运行的文件夹，或改用托管的 Node.js。",
@@ -118,7 +120,7 @@
     "noPlatform": "缺少 {platform} 安装包",
     "requiresNode": "需要 Node.js {engine}",
     "latestStable": "最新正式版 · {value}",
-    "copyResult": "已提交配置复制任务，请在任务中心查看进度和结果。"
+    "copyResult": "配置复制完成：已复制 {copied} 项，跳过 {skipped} 个链接或不可读取项。"
   },
   "globalType": {
     "name": "DeepSeek Harness（全局 npm 安装）",

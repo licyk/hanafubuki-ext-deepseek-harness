@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.5.0`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
+在 **设置 → 扩展** 安装[最新发行包](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest)中的 `io.github.licyk.deepseek-harness-*.zip`，启用后新建 DeepSeek Harness 实例。需要 Hanafubuki `>=0.5.3`。托管实例会下载 Node.js 和 npm，也能指定已有 Node.js 组件。启动后在内嵌浏览器打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Web 界面。
 
 ### 选择版本
 
@@ -37,7 +37,7 @@
 
 ## Getting started
 
-Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.5.0`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
+Install the ZIP from [Releases](https://github.com/licyk/hanafubuki-ext-deepseek-harness/releases/latest) under Settings → Extensions and enable it in Hanafubuki `>=0.5.3`. Create a **DeepSeek Harness** instance; the default instance name is DeepSeek Harness. The extension has its own early sidebar entry under Settings. Start it to open the Web UI inside Hanafubuki.
 
 - **Versions** lists all npm releases together. An empty `version` selects the latest release, including previews by default. Turn off preview tracking in extension settings to follow stable releases only. Automatic updates never downgrade a newer installation. Replace any old dist-tag in Maintenance. Stop the instance before switching versions.
 - **Node.js** shows the actual runtime, the dsh engine requirement and the current selection, with the version list below it: switch to an exact release there, or open **Selection…** in the header to follow the default, `lts` or `latest`. Default (empty) and `lts` select the newest compatible LTS. `latest` considers the entire compatible index, including eligible previews. A runtime change pins your installed dsh and reinstalls its dependencies. Change both under Maintenance if their engine ranges do not overlap. Explicitly select Node.js for recreation to redownload it. External runtimes are read-only.
@@ -75,9 +75,9 @@ The Node.js selector follows the [fnm](https://github.com/Schniz/fnm) index appr
 
 The native Vue ESM uses the host's actual shared Vue and UI runtime, registers both instance types using the Python v2 Host Bridge, and contributes overview, Versions, Node.js, Configuration and Settings. The provider HTTP contract has a per-process loopback capability (the released host sends no bearer to provider hooks); native RPC separately requires the Host Bridge bearer and checks the actual extension loopback URL. Catalogues use direct HTTP honoring host proxy mode. The managed npm cache is shared across DSH instances under this extension's private data, not the removed host `cache.path`. `DSH_HOME` is compiled into the registered owned descriptor when isolation is enabled; changing preferences re-registers the descriptor without migrating files. The attached global prefix keeps the user's npm configuration and DSH home.
 
-The released host 0.5.0 does not expose a custom operation HTTP hook or an exclusive host maintenance lease. Configuration import therefore uses an explicit confirmation, a fresh native launch-state check, recorded instance identity and revision validation, and a task-center operation that copies **only missing** files into the verified owned instance. It cannot provide the older atomic exclusive lock; do not start an instance during import. It never imports into an attached global prefix. No credentials or file contents are logged.
+Configuration import is dispatched through the host 0.5.3 exclusive instance operation (`copy-user-home`). An explicit confirmation and a fresh identity, revision and launch-state check guard dispatch; the provider rechecks the authoritative instance under the host lease before copying **only missing** files. The host owns the operation and cancellation; the Configuration page also exposes Cancel while an import runs (correlates the active host task ID through a read-only authenticated RPC, then uses the host cancellation API). An interrupted import retains completed files and removes its own incomplete file. A bounded copy attempts to finish within the host HTTP deadline; retrying only copies files still missing. It never imports into an attached global prefix. No credentials or file contents are logged.
 
-Install **only** the official SDK 0.5.0 for release builds. The official npm package may be unavailable until the host publisher completes its failed provenance job; local development can use the identical host-produced tarball without changing `package.json` or committing a local path. Regenerate the dependency lock against the official version on publication before running CI.
+Use the official SDK 0.5.3 for release builds. Its Vite integration rewrites host imports to the shared renderer runtime; the extension does not duplicate Vue or implement a second runtime plugin.
 
 ```sh
 python -m pip install -r requirements.txt pytest ruff jsonschema

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,9 +33,18 @@ def copies(root: Path, user: Path | None = None) -> list[Copy]:
     ]
 
 
-def copy_missing(source: Path, target: Path) -> tuple[int, int]:
+class CopyInterrupted(RuntimeError):
+    """The user cancelled or the time bound was reached."""
+
+
+def copy_missing(source: Path, target: Path, check: Callable[[], None] = lambda: None) -> tuple[int, int]:
+    check()
     copied = skipped = 0
     if linked(source) or (os.path.lexists(target) and linked(target)):
+        return 0, 1
+    source_path, target_path = source.resolve(), target.resolve()
+    if source_path.is_relative_to(target_path) or target_path.is_relative_to(source_path):
+        # Never recursively import a source into itself or overwrite its ancestors.
         return 0, 1
     try:
         target.mkdir(parents=True, exist_ok=True)
@@ -42,19 +52,39 @@ def copy_missing(source: Path, target: Path) -> tuple[int, int]:
     except OSError:
         return 0, 1
     for item in children:
+        check()
         destination = target / item.name
         try:
             if linked(item):
                 skipped += 1
             elif item.is_dir():
-                done, failed = copy_missing(item, destination)
+                done, failed = copy_missing(item, destination, check)
                 copied += done
                 skipped += failed
             elif item.is_file() and not os.path.lexists(destination):
-                with item.open("rb") as src, destination.open("xb") as dst:
-                    shutil.copyfileobj(src, dst)
-                shutil.copymode(item, destination)
-                copied += 1
+                # Exclusive creation never overwrites an existing file. If interrupted,
+                # remove only the incomplete file this invocation created.
+                created = None
+                try:
+                    with item.open("rb") as src, destination.open("xb") as dst:
+                        created = os.fstat(dst.fileno())
+                        while True:
+                            check()
+                            chunk = src.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            dst.write(chunk)
+                        check()
+                    shutil.copymode(item, destination)
+                    copied += 1
+                except (CopyInterrupted, OSError):
+                    if created is not None:
+                        try:
+                            if not linked(destination) and os.path.samestat(created, destination.stat()):
+                                destination.unlink()
+                        except OSError:
+                            pass
+                    raise
         except OSError:
             skipped += 1
     return copied, skipped

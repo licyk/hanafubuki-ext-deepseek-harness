@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import type { ExtensionApi, ExtensionSlotContribution } from "@hanafubuki/extension-sdk";
 const source = await readFile(new URL("../../dist/index.js", import.meta.url), "utf8");
 expect(source).not.toMatch(/(?:from\s*|import\s*)["'](?:vue|@hanafubuki\/extension-sdk)/);
+expect(source).toContain("__hanafubukiRuntime");
+expect(source).not.toContain("vue/dist");
 const stub = vue.defineComponent({ render: () => vue.h("div") });
 Object.assign(globalThis, {
   __hanafubukiRuntime: {

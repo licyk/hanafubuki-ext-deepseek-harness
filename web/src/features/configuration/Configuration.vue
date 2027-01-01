@@ -19,9 +19,10 @@ const props = defineProps<{ page: Page; status: Status }>();
 const global = computed(() => props.status.nodeSource === "prefix");
 
 const confirming = ref(false);
+const confirmedInstance = ref<{identity: string; revision: number} | null>(null);
 const dialog = useDeferredPresence(
   () => confirming.value,
-  () => (confirming.value = false),
+  () => { confirming.value = false; confirmedInstance.value = null; },
 );
 const copyHelp = computed(() => {
   const { status, page } = props;
@@ -33,9 +34,19 @@ const copyDisabled = computed(
   () => !props.status.canCopyHome || props.page.loading || !!props.page.error,
 );
 
+const changedSinceConfirmation = computed(() => !confirmedInstance.value ||
+  confirmedInstance.value.identity !== props.status.identity || confirmedInstance.value.revision !== props.status.revision);
+
+function openConfirmation() {
+  confirmedInstance.value = {identity: props.status.identity, revision: props.status.revision};
+  confirming.value = true;
+}
 async function copy() {
-  await props.page.copy();
+  if (!confirmedInstance.value || changedSinceConfirmation.value) return;
+  const expected = confirmedInstance.value;
+  // Close the confirmation immediately so the operation's Cancel action is usable.
   confirming.value = false;
+  await props.page.copy(expected);
 }
 
 const rows = computed(() => {
@@ -106,10 +117,13 @@ const rows = computed(() => {
           type="button"
           class="btn"
           :disabled="page.busy || copyDisabled"
-          @click="confirming = true"
+          @click="openConfirmation"
         >
           <Icon name="copy" />
           {{ page.t("copy") }}
+        </button>
+        <button v-if="page.copying" type="button" class="btn" :disabled="page.cancelling" @click="page.cancelCopy()">
+          {{ page.t(page.cancelling ? "copyCancelling" : "copyCancel") }}
         </button>
       </SettingsRow>
     </SettingsGroup>
@@ -132,7 +146,7 @@ const rows = computed(() => {
       :title="page.t('copyTitle')"
       :message="page.t('copyWarning')"
       :confirm-label="page.t('copyConfirm')"
-      :confirm-disabled="copyDisabled"
+      :confirm-disabled="copyDisabled || changedSinceConfirmation"
       :busy="page.busy"
       @confirm="copy"
       @close="dialog.closed"

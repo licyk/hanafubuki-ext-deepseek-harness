@@ -96,7 +96,9 @@
     "copy": "Import missing files…",
     "copyConfirm": "Import",
     "copyWarning": "Import missing files from ~/.dsh and ~/.agents into this instance? They may contain credentials and sessions. Existing files are kept. Keep the instance stopped until the import finishes.",
-    "copyRunning": "Stop the instance before importing."
+    "copyRunning": "Stop the instance before importing.",
+    "copyCancel": "Cancel import",
+    "copyCancelling": "Cancelling import…"
   },
   "notices": {
     "nodeUnreadable": "The Node.js you chose does not answer `--version`: {program}. Choose a folder whose bin/node (node.exe on Windows) runs, or the managed Node.js, in the instance's Paths.",
@@ -118,7 +120,7 @@
     "noPlatform": "No {platform} archive",
     "requiresNode": "Requires Node.js {engine}",
     "latestStable": "Latest stable · {value}",
-    "copyResult": "Configuration import submitted. See Task Center for progress and results."
+    "copyResult": "Configuration import completed: {copied} copied, {skipped} links or unreadable entries skipped."
   },
   "globalType": {
     "name": "DeepSeek Harness (global npm install)",

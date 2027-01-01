@@ -9,11 +9,12 @@ import json
 import secrets
 from pathlib import Path
 from threading import Event, Lock, Thread
+from time import monotonic
 
 from hanafubuki_sdk import ExtensionApp
 
 from configuration import home
-from protocol.context import GLOBAL_TYPE_ID, TYPES, project
+from protocol.context import GLOBAL_TYPE_ID, TYPE_ID, TYPES, components, project
 from protocol.errors import REQUEST_FAILED, RpcError
 
 MAX_BODY = 128 * 1024
@@ -70,7 +71,9 @@ class ProviderApp(ExtensionApp):
         self.port = 0
         self.isolated = None
         self.registration_lock = Lock()
-        self.copy_lock = Lock()
+        self.operation_lock = Lock()
+        self.operations = {}
+        self.pending_cancel = {}
         self.stopping = Event()
         self.known = {}
 
@@ -104,6 +107,26 @@ class ProviderApp(ExtensionApp):
         if not isinstance(data, dict) or data.get("typeId") not in TYPES:
             raise ValueError("Unknown instance type")
         backend, host, type_id = self.backend, self.host, data["typeId"]
+        if hook in ("operation", "operation_cancel"):
+            if type_id != TYPE_ID or data.get("operation") != "copy-user-home":
+                raise ValueError("Unknown configuration operation")
+            task_id = data.get("taskId")
+            if not isinstance(task_id, str) or not task_id or len(task_id) > 1024:
+                raise ValueError("Invalid operation identity")
+            if hook == "operation_cancel":
+                # Cancellation may reach this server before the operation request.
+                with self.operation_lock:
+                    active = self.operations.get(task_id)
+                    if active is not None:
+                        active[0].set()
+                    else:
+                        now = monotonic()
+                        self.pending_cancel = {k: t for k, t in self.pending_cancel.items() if now - t < 120}
+                        if len(self.pending_cancel) >= 256:
+                            self.pending_cancel.pop(next(iter(self.pending_cancel)))
+                        self.pending_cancel[task_id] = now
+                return {"ok": True}
+            return self.copy_operation(task_id, data)
         instance = data.get("instance")
         values = data.get("values", {})
         if not isinstance(values, dict):
@@ -137,6 +160,91 @@ class ProviderApp(ExtensionApp):
             return backend.check_update(host, type_id, values, instance)
         raise ValueError("Unknown provider hook")
 
+    def copy_operation(self, task_id, data):
+        # The host owns the lifecycle lease and Task Center entry. No direct
+        # UI RPC may mutate instance files; call the checks again after lock
+        # acquisition to reject a stale snapshot supplied by the coordinator.
+        deadline = monotonic() + 85  # Leave headroom for the host's 120s HTTP timeout.
+        wire = data.get("instance")
+        values = data.get("values")
+        if not isinstance(wire, dict) or not isinstance(values, dict):
+            raise ValueError("Invalid operation parameters")
+        instance_id, request_id = wire.get("id"), values.get("requestId")
+        if not isinstance(instance_id, str) or not instance_id:
+            raise ValueError("Invalid instance identity")
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
+            raise ValueError("Invalid request identity")
+        cancel = Event()
+        with self.operation_lock:
+            if task_id in self.operations:
+                raise ValueError("Duplicate operation")
+            self.operations[task_id] = (cancel, instance_id, request_id)
+            previous = self.pending_cancel.pop(task_id, None)
+            if previous is not None and monotonic() - previous < 120:
+                cancel.set()
+
+        def check():
+            if cancel.is_set() or self.stopping.is_set():
+                raise home.CopyInterrupted("Configuration import cancelled; completed files retained")
+            if monotonic() >= deadline:
+                raise home.CopyInterrupted("Configuration import reached its time limit; retry to copy remaining files")
+
+        try:
+            check()
+            ctx = self.backend.context(self.host)
+            check()
+            instance = ctx.instance(instance_id)
+            if (
+                not isinstance(values.get("expectedInstanceIdentity"), str)
+                or not values["expectedInstanceIdentity"]
+                or type(values.get("expectedConfigRevision")) is not int
+                or values.get("expectedTypeId") != TYPE_ID
+                or values["expectedInstanceIdentity"] != instance["identity"]
+                or values["expectedConfigRevision"] != instance["revision"]
+                or instance["type"] != TYPE_ID
+                or instance["lifecycle"] != "ready"
+            ):
+                raise RpcError(REQUEST_FAILED, "Instance changed; stop and reload before copying")
+            check()
+            verified = location(wire, TYPE_ID, {instance_id: instance})
+            parts = components(instance)
+            root = Path(instance["path"])
+            if (
+                not root.is_absolute()
+                or not root.is_dir()
+                or home.linked(root)
+                or root.resolve() != root.absolute()
+                or parts.core.external
+                or not parts.core.path.is_absolute()
+                or any(
+                    Path(verified["components"][part]["path"]).resolve()
+                    != Path(instance["components"][part]["path"]).resolve()
+                    for part in ("core", "node")
+                )
+            ):
+                raise RpcError(REQUEST_FAILED, "Invalid managed instance directory")
+            ctx.layout(TYPE_ID, parts)
+            if not ctx.sources.settings.isolate:
+                raise RpcError(REQUEST_FAILED, ctx.message("copyGlobal"))
+            jobs = home.copies(root)
+            if not jobs:
+                raise RpcError(REQUEST_FAILED, ctx.message("copyNothing"))
+            copied = skipped = 0
+            for job in jobs:
+                done, failed = home.copy_missing(job.source, job.target, check)
+                copied += done
+                skipped += failed
+            check()
+            return {
+                "message": ctx.message("copyResult", copied=copied, skipped=skipped),
+                "result": {"copied": copied, "skipped": skipped},
+            }
+        except home.CopyInterrupted as exc:
+            raise RpcError(REQUEST_FAILED, str(exc)) from exc
+        finally:
+            with self.operation_lock:
+                self.operations.pop(task_id, None)
+
     def ordinary_rpc(self, data):
         if not isinstance(data, dict) or not isinstance(data.get("payload"), dict):
             raise TypeError("Invalid request")
@@ -148,46 +256,28 @@ class ProviderApp(ExtensionApp):
         instance_id = payload.get("instanceId")
         if not isinstance(instance_id, str) or not instance_id:
             raise ValueError("Missing instance identity")
+        if method == "active-copy":
+            # The synchronous host invocation returns its ID after completion.
+            # A read-only correlation request lets the originating UI find its
+            # still-active host operation and request cancellation through SDK.
+            request_id = payload.get("requestId")
+            if not isinstance(request_id, str) or not request_id:
+                raise ValueError("Missing request identity")
+            with self.operation_lock:
+                task_id = next(
+                    (
+                        key
+                        for key, (_, owner, request) in self.operations.items()
+                        if owner == instance_id and request == request_id
+                    ),
+                    None,
+                )
+            return {"taskId": task_id}
         if method in ("status", "versions", "nodes", "checkUpdate"):
             frame = "node" if method == "nodes" else "versions"
             return self.backend.frame_call(host, frame, method, payload, {"instanceId": instance_id})
         if method == "overview":
             return self.backend.panel_query(host, "overview", "runtime", {"instanceId": instance_id})
-        if method == "copy-user-home":
-            # A user-confirmed action only, never automatic. The native UI
-            # checks the host launch list immediately before the action; v2
-            # removed the exclusive provider management hook. Only missing
-            # files can be created, never overwritten, and only for the
-            # verified managed instance identity/revision/root.
-            with self.copy_lock:
-                ctx = self.backend.context(host)
-                instance = ctx.instance(instance_id)
-                if (
-                    payload.get("identity") != instance["identity"]
-                    or payload.get("revision") != instance["revision"]
-                    or payload.get("stopped") is not True
-                    or instance["lifecycle"] != "ready"
-                ):
-                    raise RpcError(REQUEST_FAILED, "Instance changed; stop and reload before copying")
-                self.backend.manage(host, instance["type"], method, instance)
-                root = Path(instance["path"])
-                if not root.is_dir() or home.linked(root) or root.resolve() != root.absolute():
-                    raise RpcError(REQUEST_FAILED, "Invalid managed instance directory")
-                task = host.tasks_begin("DeepSeek Harness configuration import")
-                task_id = task.get("id")
-                try:
-                    copied = skipped = 0
-                    for job in home.copies(root):
-                        done, failed = home.copy_missing(job.source, job.target)
-                        copied += done
-                        skipped += failed
-                except Exception:
-                    if task_id:
-                        host.tasks_finish(task_id, status="failed")
-                    raise
-                if task_id:
-                    host.tasks_finish(task_id, status="completed")
-                return {"notice": ctx.message("copyResult"), "copied": copied, "skipped": skipped}
         raise ValueError("Unknown request")
 
     def create_server(self, port=None):
